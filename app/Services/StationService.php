@@ -45,9 +45,7 @@ class StationService
             return DB::transaction(function () use ($data) {
                 $payload = $this->normalizeStationPayload($data);
                 $station = $this->repo->create($payload);
-                if (($payload['type'] ?? Station::TYPE_REGISTER) === Station::TYPE_REGISTER) {
-                    $this->provisionStationUser($station);
-                }
+                $this->provisionStationUser($station);
 
                 return $station->fresh(['place', 'users']);
             });
@@ -62,9 +60,7 @@ class StationService
             return DB::transaction(function () use ($id, $data) {
                 $payload = $this->normalizeStationPayload($data);
                 $station = $this->repo->update($id, $payload);
-                if (($station->type ?? Station::TYPE_REGISTER) === Station::TYPE_REGISTER) {
-                    $this->syncStationUser($station);
-                }
+                $this->syncStationUser($station);
 
                 return $station->fresh(['place', 'users']);
             });
@@ -153,7 +149,7 @@ class StationService
             'status' => 'activo',
             'email' => $email,
             'password' => $plainPassword,
-            'roles' => ['CAJA'],
+            'roles' => [$this->roleForStation($station)],
         ]);
 
         $station->login_password = $plainPassword;
@@ -192,8 +188,13 @@ class StationService
             'station_id' => $station->id,
             'status' => $station->status === 'activo' ? 'activo' : 'inactivo',
             'email' => $email,
-            'roles' => ['CAJA'],
+            'roles' => [$this->roleForStation($station)],
         ]);
+    }
+
+    protected function roleForStation(Station $station): string
+    {
+        return $station->isKitchen() ? 'COCINA' : 'CAJA';
     }
 
     protected function resolveCompanyDomain($configuration): ?string

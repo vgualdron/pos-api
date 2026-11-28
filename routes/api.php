@@ -31,6 +31,7 @@ use App\Http\Controllers\ElectronicInvoiceSettingController;
 use App\Http\Controllers\PosResolutionSettingController;
 use App\Http\Controllers\WaiterController;
 use App\Http\Controllers\WaiterPairingController;
+use App\Http\Controllers\KitchenController;
 
 Route::get('/health', function (Request $request) {
     return 'Health ... active';
@@ -239,6 +240,12 @@ Route::group(['middleware' => ['auth:api'], 'prefix' => '/waiter-pairing'], func
 Route::group(['middleware' => ['auth.api_or_waiter'], 'prefix' => '/waiter-sessions'], function () {
     Route::get('me', [WaiterPairingController::class, 'me']);
     Route::post('logout', [WaiterPairingController::class, 'logout']);
+});
+
+Route::group(['middleware' => ['auth:api'], 'prefix' => '/kitchen'], function () {
+    Route::get('queue', [KitchenController::class, 'queue']);
+    Route::post('lines/{lineId}/done', [KitchenController::class, 'markLineDone']);
+    Route::post('tables/{diningTableId}/done', [KitchenController::class, 'markTableDone']);
 });
 
 Route::group(['middleware' => ['auth:api'], 'prefix' => '/product-favorites'], function () {

@@ -118,9 +118,16 @@ class AuthService
             ];
         }
 
+        $uiMode = null;
+        if ($station->type === Station::TYPE_REGISTER) {
+            $uiMode = 'register';
+        } elseif ($station->type === Station::TYPE_KITCHEN) {
+            $uiMode = 'kitchen';
+        }
+
         return [
             'station' => $station,
-            'ui_mode' => $station->type === Station::TYPE_REGISTER ? 'register' : null,
+            'ui_mode' => $uiMode,
         ];
     }
 }

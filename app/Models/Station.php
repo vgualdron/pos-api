@@ -33,10 +33,6 @@ class Station extends Model
 
     public function getLoginEmailAttribute(): ?string
     {
-        if (($this->type ?? self::TYPE_REGISTER) === self::TYPE_KITCHEN) {
-            return null;
-        }
-
         if ($this->relationLoaded('users')) {
             return $this->users->sortBy('id')->first()?->email;
         }

@@ -28,6 +28,7 @@ class TableOrderLine extends Model
         'line_total',
         'notes',
         'sent_at',
+        'prepared_at',
         'send_batch_id',
         'sort_order',
     ];
@@ -43,6 +44,7 @@ class TableOrderLine extends Model
         'tax_amount' => 'float',
         'line_total' => 'float',
         'sent_at' => 'datetime',
+        'prepared_at' => 'datetime',
         'sort_order' => 'integer',
     ];
 
@@ -74,5 +76,10 @@ class TableOrderLine extends Model
     public function isSent(): bool
     {
         return $this->sent_at !== null;
+    }
+
+    public function isPrepared(): bool
+    {
+        return $this->prepared_at !== null;
     }
 }

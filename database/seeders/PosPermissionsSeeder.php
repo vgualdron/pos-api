@@ -36,6 +36,7 @@ class PosPermissionsSeeder extends Seeder
             ['name' => 'product-categories.edit', 'label' => 'Editar categorías', 'subgroup' => 'Categorías', 'route' => '/product-category', 'icon' => 'category', 'order' => 1],
             ['name' => 'product-categories.delete', 'label' => 'Eliminar categorías', 'subgroup' => 'Categorías', 'route' => '/product-category', 'icon' => 'category', 'order' => 1],
             ['name' => 'product-categories.allPlaces', 'label' => 'Categorías de todas las sedes', 'subgroup' => 'Categorías', 'route' => '/product-category', 'icon' => 'category', 'order' => 1],
+            ['name' => 'kitchen.attend', 'label' => 'Pantalla de cocina', 'subgroup' => 'Cocina', 'route' => '/kitchen', 'icon' => 'soup_kitchen', 'order' => 5],
             ['name' => 'dining-tables.attend', 'label' => 'Atender mesas', 'subgroup' => 'Atender mesas', 'route' => '/tables', 'icon' => 'table_restaurant', 'order' => 5],
             ['name' => 'dining-tables.list', 'label' => 'Listar mesas', 'subgroup' => 'Mesas', 'route' => '/dining-table', 'icon' => 'table_bar', 'order' => 1],
             ['name' => 'dining-tables.create', 'label' => 'Crear mesas', 'subgroup' => 'Mesas', 'route' => '/dining-table', 'icon' => 'table_bar', 'order' => 1],
@@ -103,6 +104,14 @@ class PosPermissionsSeeder extends Seeder
             'product-categories.list',
             'customers.list',
             'customers.create',
+        ]);
+
+        $cocina = \App\Models\Role::updateOrCreate(
+            ['name' => 'COCINA', 'guard_name' => 'api'],
+            ['route' => '/kitchen']
+        );
+        $cocina->syncPermissions([
+            'kitchen.attend',
         ]);
     }
 }
