@@ -10,6 +10,7 @@ use App\Models\ProductRecipeItem;
 use App\Models\Station;
 use App\Models\StockLot;
 use Exception;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -293,6 +294,8 @@ class ProductService
             return $products;
         }
 
+        // filter() returns Support\Collection; loadMissing exists only on Eloquent\Collection.
+        $recipeProducts = new EloquentCollection($recipeProducts->values()->all());
         $recipeProducts->loadMissing('recipeItems');
         $ingredientIds = $recipeProducts
             ->flatMap(fn (Product $product) => $product->recipeItems->pluck('ingredient_product_id'))
