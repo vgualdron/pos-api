@@ -230,6 +230,7 @@ Route::group(['middleware' => ['auth:api'], 'prefix' => '/waiter-pairing'], func
     Route::post('challenge', [WaiterPairingController::class, 'challenge']);
     Route::get('status', [WaiterPairingController::class, 'status']);
     Route::post('reset', [WaiterPairingController::class, 'reset']);
+    Route::post('sessions/{sessionId}/revoke', [WaiterPairingController::class, 'revokeSession']);
 });
 
 Route::group(['middleware' => ['auth.api_or_waiter'], 'prefix' => '/waiter-sessions'], function () {

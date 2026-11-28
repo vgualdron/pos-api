@@ -68,6 +68,24 @@ class WaiterPairingController extends Controller
         }
     }
 
+    public function revokeSession(Request $request, $sessionId): JsonResponse
+    {
+        try {
+            $data = $request->validate([
+                'place_id' => 'required|integer|exists:places,id',
+            ]);
+            PlaceScope::assert($request->user(), (int) $data['place_id'], 'waiters.allPlaces', 'dining-tables.allPlaces');
+            $status = $this->service->revokeSessionForPlace((int) $data['place_id'], (int) $sessionId);
+
+            return response()->json([
+                'message' => 'Sesión de mesero cerrada',
+                'data' => $status,
+            ]);
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Error al cerrar sesión', 'message' => $e->getMessage()], 400);
+        }
+    }
+
     public function claim(Request $request): JsonResponse
     {
         try {
@@ -112,6 +130,8 @@ class WaiterPairingController extends Controller
                 throw new Exception('Sesión de mesero no válida.');
             }
 
+            $session->loadMissing('place.company');
+
             return response()->json([
                 'place_id' => (int) $session->place_id,
                 'expires_at' => optional($session->expires_at)->toIso8601String(),
@@ -119,6 +139,7 @@ class WaiterPairingController extends Controller
                     'id' => $session->waiter?->id,
                     'name' => $session->waiter?->name,
                 ],
+                'brand' => $this->service->brandForPlace($session->place),
             ]);
         } catch (Exception $e) {
             return response()->json(['error' => 'Error de sesión', 'message' => $e->getMessage()], 401);

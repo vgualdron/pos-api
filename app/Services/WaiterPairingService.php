@@ -110,11 +110,21 @@ class WaiterPairingService
             throw new Exception('No hay meseros activos en esta sede. Créelos desde administración.');
         }
 
+        $busyIds = $this->activeWaiterIdsForPlace((int) $challenge->place_id);
+        $place = Place::with('company')->find($challenge->place_id);
+
         return [
             'place_id' => (int) $challenge->place_id,
-            'place_name' => Place::find($challenge->place_id)?->name,
+            'place_name' => $place?->name,
             'challenge_token' => $challenge->token,
-            'waiters' => $waiters,
+            'waiters' => $waiters->map(fn (Waiter $waiter) => [
+                'id' => $waiter->id,
+                'place_id' => $waiter->place_id,
+                'name' => $waiter->name,
+                'status' => $waiter->status,
+                'has_active_session' => $busyIds->contains((int) $waiter->id),
+            ])->values(),
+            'brand' => $this->brandForPlace($place),
         ];
     }
 
@@ -133,6 +143,13 @@ class WaiterPairingService
             throw new Exception('El mesero está inactivo.');
         }
 
+        $existing = $this->activeSessionForWaiter((int) $waiter->id);
+        if ($existing) {
+            throw new Exception(
+                'Este mesero ya tiene una sesión activa en otro dispositivo. Cierre esa sesión desde caja (Emparejar meseros) o use Salir en el otro equipo.'
+            );
+        }
+
         $plainToken = Str::random(64);
         $session = WaiterSession::create([
             'place_id' => $waiter->place_id,
@@ -143,16 +160,34 @@ class WaiterPairingService
             'expires_at' => Carbon::now()->addHours(self::SESSION_TTL_HOURS),
         ]);
 
+        $place = Place::with('company')->find($session->place_id);
+
         return [
             'token' => $plainToken,
             'expires_at' => $session->expires_at->toIso8601String(),
             'place_id' => (int) $session->place_id,
-            'place_name' => Place::find($session->place_id)?->name,
+            'place_name' => $place?->name,
             'waiter' => [
                 'id' => $waiter->id,
                 'name' => $waiter->name,
             ],
             'session_id' => $session->id,
+            'brand' => $this->brandForPlace($place),
+        ];
+    }
+
+    public function brandForPlace(?Place $place): array
+    {
+        $company = $place?->company;
+        $config = is_array($company?->configuration) ? $company->configuration : [];
+        $templateColor = $config['template_color'] ?? $config['color'] ?? null;
+
+        return [
+            'company_id' => $company?->id,
+            'company_name' => $company?->name,
+            'template_color' => is_string($templateColor) && $templateColor !== ''
+                ? $templateColor
+                : '#3D6F9C',
         ];
     }
 
@@ -183,6 +218,40 @@ class WaiterPairingService
         if (! $session->revoked_at) {
             $session->update(['revoked_at' => Carbon::now()]);
         }
+    }
+
+    public function revokeSessionForPlace(int $placeId, int $sessionId): array
+    {
+        $session = WaiterSession::query()
+            ->where('place_id', $placeId)
+            ->where('id', $sessionId)
+            ->firstOrFail();
+
+        $this->logout($session);
+
+        return $this->statusForPlace($placeId);
+    }
+
+    public function activeSessionForWaiter(int $waiterId): ?WaiterSession
+    {
+        return WaiterSession::query()
+            ->where('waiter_id', $waiterId)
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', Carbon::now())
+            ->latest('id')
+            ->first();
+    }
+
+    protected function activeWaiterIdsForPlace(int $placeId)
+    {
+        return WaiterSession::query()
+            ->where('place_id', $placeId)
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', Carbon::now())
+            ->pluck('waiter_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
     }
 
     protected function resolveChallenge(array $data): WaiterPairingChallenge
