@@ -46,6 +46,7 @@ class Sale extends Model
         'place_id',
         'station_id',
         'user_id',
+        'waiter_id',
         'customer_id',
         'register_session_id',
         'sold_at',
@@ -144,6 +145,11 @@ class Sale extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function waiter(): BelongsTo
+    {
+        return $this->belongsTo(Waiter::class);
     }
 
     public function customer(): BelongsTo

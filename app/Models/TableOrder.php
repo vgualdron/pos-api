@@ -18,6 +18,7 @@ class TableOrder extends Model
         'place_id',
         'dining_table_id',
         'user_id',
+        'waiter_id',
         'status',
         'opened_at',
         'last_sent_at',
@@ -43,7 +44,7 @@ class TableOrder extends Model
         'total' => 'float',
     ];
 
-    protected $with = ['lines'];
+    protected $with = ['lines', 'waiter'];
 
     public function place(): BelongsTo
     {
@@ -58,6 +59,11 @@ class TableOrder extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function waiter(): BelongsTo
+    {
+        return $this->belongsTo(Waiter::class);
     }
 
     public function sale(): BelongsTo

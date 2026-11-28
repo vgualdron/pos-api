@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\DiningTableService;
 use App\Support\PlaceScope;
+use App\Support\RequestActor;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,11 +18,7 @@ class DiningTableController extends Controller
     public function byPlace(Request $request, $place): JsonResponse
     {
         try {
-            PlaceScope::assert(
-                $request->user(),
-                (int) $place,
-                'dining-tables.allPlaces'
-            );
+            RequestActor::assertPlace($request, (int) $place, 'dining-tables.allPlaces');
 
             $onlyActive = filter_var($request->query('active', false), FILTER_VALIDATE_BOOLEAN);
 
@@ -35,7 +32,7 @@ class DiningTableController extends Controller
     {
         try {
             $record = $this->service->find((int) $id);
-            PlaceScope::assert($request->user(), (int) $record->place_id, 'dining-tables.allPlaces');
+            RequestActor::assertPlace($request, (int) $record->place_id, 'dining-tables.allPlaces');
 
             return response()->json($record);
         } catch (Exception $e) {
@@ -91,7 +88,7 @@ class DiningTableController extends Controller
     {
         try {
             $existing = $this->service->find((int) $id);
-            PlaceScope::assert($request->user(), (int) $existing->place_id, 'dining-tables.allPlaces');
+            RequestActor::assertPlace($request, (int) $existing->place_id, 'dining-tables.allPlaces');
             $data = $request->validate([
                 'operational_status' => 'required|string|in:free,occupied,billing',
             ]);
@@ -107,7 +104,7 @@ class DiningTableController extends Controller
     {
         try {
             $existing = $this->service->find((int) $id);
-            PlaceScope::assert($request->user(), (int) $existing->place_id, 'dining-tables.allPlaces');
+            RequestActor::assertPlace($request, (int) $existing->place_id, 'dining-tables.allPlaces');
             $record = $this->service->markOrderTaken((int) $id);
 
             return response()->json(['message' => 'Pedido registrado en la mesa', 'data' => $record]);

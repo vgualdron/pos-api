@@ -29,6 +29,8 @@ use App\Http\Controllers\ProductFavoriteController;
 use App\Http\Controllers\PosDashboardController;
 use App\Http\Controllers\ElectronicInvoiceSettingController;
 use App\Http\Controllers\PosResolutionSettingController;
+use App\Http\Controllers\WaiterController;
+use App\Http\Controllers\WaiterPairingController;
 
 Route::get('/health', function (Request $request) {
     return 'Health ... active';
@@ -36,6 +38,8 @@ Route::get('/health', function (Request $request) {
 
 // Rutas publicas
 Route::post('auth/login', [AuthController::class, 'login']);
+Route::post('waiter-pairing/claim', [WaiterPairingController::class, 'claim']);
+Route::post('waiter-sessions', [WaiterPairingController::class, 'startSession']);
 
 // Rutas protegidas
 Route::group(['middleware' => ['auth:api'], 'prefix' => '/auth'], function () {
@@ -189,24 +193,48 @@ Route::group(['middleware' => ['auth:api'], 'prefix' => '/dining-zones'], functi
     Route::delete('{id}', [DiningZoneController::class, 'destroy']);
 });
 
-Route::group(['middleware' => ['auth:api'], 'prefix' => '/dining-tables'], function () {
+Route::group(['middleware' => ['auth.api_or_waiter'], 'prefix' => '/dining-tables'], function () {
     Route::get('place/{place}', [DiningTableController::class, 'byPlace']);
     Route::get('{id}', [DiningTableController::class, 'show']);
-    Route::post('/', [DiningTableController::class, 'store']);
-    Route::put('{id}', [DiningTableController::class, 'update']);
     Route::patch('{id}/status', [DiningTableController::class, 'updateStatus']);
     Route::patch('{id}/order-taken', [DiningTableController::class, 'markOrderTaken']);
+});
+
+Route::group(['middleware' => ['auth:api'], 'prefix' => '/dining-tables'], function () {
+    Route::post('/', [DiningTableController::class, 'store']);
+    Route::put('{id}', [DiningTableController::class, 'update']);
     Route::delete('{id}', [DiningTableController::class, 'destroy']);
 });
 
-Route::group(['middleware' => ['auth:api'], 'prefix' => '/table-orders'], function () {
+Route::group(['middleware' => ['auth.api_or_waiter'], 'prefix' => '/table-orders'], function () {
     Route::get('catalog', [TableOrderController::class, 'catalog']);
     Route::get('table/{diningTableId}', [TableOrderController::class, 'showByTable']);
     Route::post('table/{diningTableId}/lines', [TableOrderController::class, 'addLine']);
     Route::post('table/{diningTableId}/send', [TableOrderController::class, 'send']);
-    Route::post('table/{diningTableId}/checkout', [TableOrderController::class, 'checkout']);
     Route::put('lines/{lineId}', [TableOrderController::class, 'updateLine']);
     Route::delete('lines/{lineId}', [TableOrderController::class, 'removeLine']);
+});
+
+Route::group(['middleware' => ['auth:api'], 'prefix' => '/table-orders'], function () {
+    Route::post('table/{diningTableId}/checkout', [TableOrderController::class, 'checkout']);
+});
+
+Route::group(['middleware' => ['auth:api'], 'prefix' => '/waiters'], function () {
+    Route::get('place/{place}', [WaiterController::class, 'byPlace']);
+    Route::post('/', [WaiterController::class, 'store']);
+    Route::put('{id}', [WaiterController::class, 'update']);
+    Route::delete('{id}', [WaiterController::class, 'destroy']);
+});
+
+Route::group(['middleware' => ['auth:api'], 'prefix' => '/waiter-pairing'], function () {
+    Route::post('challenge', [WaiterPairingController::class, 'challenge']);
+    Route::get('status', [WaiterPairingController::class, 'status']);
+    Route::post('reset', [WaiterPairingController::class, 'reset']);
+});
+
+Route::group(['middleware' => ['auth.api_or_waiter'], 'prefix' => '/waiter-sessions'], function () {
+    Route::get('me', [WaiterPairingController::class, 'me']);
+    Route::post('logout', [WaiterPairingController::class, 'logout']);
 });
 
 Route::group(['middleware' => ['auth:api'], 'prefix' => '/product-favorites'], function () {

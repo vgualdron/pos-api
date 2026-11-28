@@ -50,7 +50,7 @@ class SaleService
             [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
         }
 
-        return Sale::with(['lines.lots', 'payments', 'returns.payments', 'station', 'user', 'customer'])
+        return Sale::with(['lines.lots', 'payments', 'returns.payments', 'station', 'user', 'customer', 'waiter'])
             ->where('place_id', $placeId)
             ->whereBetween('sold_at', [$from, $to])
             ->orderByDesc('sold_at')
@@ -71,6 +71,7 @@ class SaleService
             'station',
             'user',
             'customer',
+            'waiter',
         ])->findOrFail($id);
     }
 
@@ -157,6 +158,7 @@ class SaleService
                 'place_id' => $station->place_id,
                 'station_id' => $station->id,
                 'user_id' => $user->id,
+                'waiter_id' => isset($data['waiter_id']) ? (int) $data['waiter_id'] : null,
                 'customer_id' => $customerId,
                 'register_session_id' => $session->id,
                 'sold_at' => Carbon::now(),
@@ -257,7 +259,7 @@ class SaleService
                 'change_amount' => $changeAmount,
             ], $posFields));
 
-            return $sale->fresh(['lines.lots', 'lines.presentation', 'lines.product', 'payments', 'station', 'user', 'customer']);
+            return $sale->fresh(['lines.lots', 'lines.presentation', 'lines.product', 'payments', 'station', 'user', 'customer', 'waiter']);
         });
 
         if ($documentType === Sale::DOCUMENT_ELECTRONIC_INVOICE) {
@@ -327,6 +329,7 @@ class SaleService
             'station',
             'user',
             'customer',
+            'waiter',
         ])->findOrFail($saleId);
     }
 

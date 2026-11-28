@@ -6,7 +6,7 @@ use App\Models\DiningTable;
 use App\Models\Sale;
 use App\Models\TableOrderLine;
 use App\Services\TableOrderService;
-use App\Support\PlaceScope;
+use App\Support\RequestActor;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +24,7 @@ class TableOrderController extends Controller
             $data = $request->validate([
                 'place_id' => 'required|integer|exists:places,id',
             ]);
-            PlaceScope::assert($request->user(), (int) $data['place_id'], 'dining-tables.allPlaces');
+            RequestActor::assertPlace($request, (int) $data['place_id'], 'dining-tables.allPlaces');
 
             return response()->json($this->service->catalogForPlace((int) $data['place_id']));
         } catch (Exception $e) {
@@ -36,11 +36,15 @@ class TableOrderController extends Controller
     {
         try {
             $table = DiningTable::findOrFail((int) $diningTableId);
-            PlaceScope::assert($request->user(), (int) $table->place_id, 'dining-tables.allPlaces');
+            RequestActor::assertPlace($request, (int) $table->place_id, 'dining-tables.allPlaces');
 
             $create = filter_var($request->query('create', false), FILTER_VALIDATE_BOOLEAN);
             $order = $create
-                ? $this->service->openOrderForTable((int) $diningTableId, $request->user()?->id)
+                ? $this->service->openOrderForTable(
+                    (int) $diningTableId,
+                    RequestActor::userId($request),
+                    RequestActor::waiterId($request)
+                )
                 : $this->service->getOpenOrderForTable((int) $diningTableId);
 
             return response()->json([
@@ -56,7 +60,7 @@ class TableOrderController extends Controller
     {
         try {
             $table = DiningTable::findOrFail((int) $diningTableId);
-            PlaceScope::assert($request->user(), (int) $table->place_id, 'dining-tables.allPlaces');
+            RequestActor::assertPlace($request, (int) $table->place_id, 'dining-tables.allPlaces');
             $data = $request->validate([
                 'product_presentation_id' => 'required|integer|exists:product_presentations,id',
                 'qty' => 'required|numeric|min:0.001|max:9999',
@@ -64,7 +68,12 @@ class TableOrderController extends Controller
                 'unit_price' => 'nullable|numeric|min:0',
             ]);
 
-            $order = $this->service->addLine((int) $diningTableId, $data, $request->user()?->id);
+            $order = $this->service->addLine(
+                (int) $diningTableId,
+                $data,
+                RequestActor::userId($request),
+                RequestActor::waiterId($request)
+            );
 
             return response()->json(['message' => 'Producto agregado a la comanda', 'data' => $order], 201);
         } catch (Exception $e) {
@@ -76,13 +85,18 @@ class TableOrderController extends Controller
     {
         try {
             $line = TableOrderLine::with('order')->findOrFail((int) $lineId);
-            PlaceScope::assert($request->user(), (int) $line->order->place_id, 'dining-tables.allPlaces');
+            RequestActor::assertPlace($request, (int) $line->order->place_id, 'dining-tables.allPlaces');
             $data = $request->validate([
                 'qty' => 'sometimes|numeric|min:0.001|max:9999',
                 'notes' => 'nullable|string|max:500',
             ]);
 
-            $order = $this->service->updateLine((int) $lineId, $data, $request->user()?->id);
+            $order = $this->service->updateLine(
+                (int) $lineId,
+                $data,
+                RequestActor::userId($request),
+                RequestActor::waiterId($request)
+            );
 
             return response()->json(['message' => 'Línea actualizada', 'data' => $order]);
         } catch (Exception $e) {
@@ -94,8 +108,12 @@ class TableOrderController extends Controller
     {
         try {
             $line = TableOrderLine::with('order')->findOrFail((int) $lineId);
-            PlaceScope::assert($request->user(), (int) $line->order->place_id, 'dining-tables.allPlaces');
-            $order = $this->service->removeLine((int) $lineId, $request->user()?->id);
+            RequestActor::assertPlace($request, (int) $line->order->place_id, 'dining-tables.allPlaces');
+            $order = $this->service->removeLine(
+                (int) $lineId,
+                RequestActor::userId($request),
+                RequestActor::waiterId($request)
+            );
 
             return response()->json(['message' => 'Producto quitado de la comanda', 'data' => $order]);
         } catch (Exception $e) {
@@ -107,8 +125,12 @@ class TableOrderController extends Controller
     {
         try {
             $table = DiningTable::findOrFail((int) $diningTableId);
-            PlaceScope::assert($request->user(), (int) $table->place_id, 'dining-tables.allPlaces');
-            $result = $this->service->sendPending((int) $diningTableId, $request->user()?->id);
+            RequestActor::assertPlace($request, (int) $table->place_id, 'dining-tables.allPlaces');
+            $result = $this->service->sendPending(
+                (int) $diningTableId,
+                RequestActor::userId($request),
+                RequestActor::waiterId($request)
+            );
 
             return response()->json([
                 'message' => 'Pedido enviado a cocina',
@@ -125,9 +147,13 @@ class TableOrderController extends Controller
     public function checkout(Request $request, $diningTableId): JsonResponse
     {
         try {
+            if (RequestActor::isWaiter($request)) {
+                throw new Exception('Los meseros no pueden facturar. Use la caja del local.');
+            }
+
             $table = DiningTable::findOrFail((int) $diningTableId);
-            PlaceScope::assert(
-                $request->user(),
+            RequestActor::assertPlace(
+                $request,
                 (int) $table->place_id,
                 'dining-tables.allPlaces',
                 'sales.allPlaces'

@@ -22,24 +22,36 @@ class TableOrderService
         return app(ProductService::class)->catalog($placeId);
     }
 
-    public function openOrderForTable(int $diningTableId, ?int $userId = null): TableOrder
+    public function openOrderForTable(int $diningTableId, ?int $userId = null, ?int $waiterId = null): TableOrder
     {
         $table = DiningTable::with('diningZone')->findOrFail($diningTableId);
 
         $order = TableOrder::query()
             ->where('dining_table_id', $table->id)
             ->where('status', TableOrder::STATUS_OPEN)
-            ->with('lines')
+            ->with(['lines', 'waiter'])
             ->first();
 
         if ($order) {
-            return $order;
+            $updates = [];
+            if ($userId) {
+                $updates['user_id'] = $userId;
+            }
+            if ($waiterId) {
+                $updates['waiter_id'] = $waiterId;
+            }
+            if ($updates) {
+                $order->update($updates);
+            }
+
+            return $order->fresh(['lines', 'waiter']);
         }
 
         return TableOrder::create([
             'place_id' => $table->place_id,
             'dining_table_id' => $table->id,
             'user_id' => $userId,
+            'waiter_id' => $waiterId,
             'status' => TableOrder::STATUS_OPEN,
             'opened_at' => Carbon::now(),
             'subtotal' => 0,
@@ -48,7 +60,7 @@ class TableOrderService
             'tax_base' => 0,
             'tax_total' => 0,
             'total' => 0,
-        ])->fresh('lines');
+        ])->fresh(['lines', 'waiter']);
     }
 
     public function getOpenOrderForTable(int $diningTableId): ?TableOrder
@@ -60,11 +72,11 @@ class TableOrderService
             ->first();
     }
 
-    public function addLine(int $diningTableId, array $data, ?int $userId = null): TableOrder
+    public function addLine(int $diningTableId, array $data, ?int $userId = null, ?int $waiterId = null): TableOrder
     {
-        return DB::transaction(function () use ($diningTableId, $data, $userId) {
+        return DB::transaction(function () use ($diningTableId, $data, $userId, $waiterId) {
             $table = DiningTable::findOrFail($diningTableId);
-            $order = $this->openOrderForTable($diningTableId, $userId);
+            $order = $this->openOrderForTable($diningTableId, $userId, $waiterId);
 
             $presentationId = (int) ($data['product_presentation_id'] ?? 0);
             $presentation = ProductPresentation::with(['product.kitchenStation', 'tax'])->find($presentationId);
@@ -128,9 +140,9 @@ class TableOrderService
             ]);
 
             $this->recomputeTotals($order->fresh('lines'));
-            $this->syncTableServiceState($table, $userId, false);
+            $this->syncTableServiceState($table, $userId, false, $waiterId);
 
-            return $order->fresh(['lines.kitchenStation', 'diningTable.diningZone']);
+            return $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
         });
     }
 
@@ -139,9 +151,9 @@ class TableOrderService
      *
      * @return array{order: TableOrder, batches: array<int, array<string, mixed>>, invoice_printer_ip: ?string}
      */
-    public function sendPending(int $diningTableId, ?int $userId = null): array
+    public function sendPending(int $diningTableId, ?int $userId = null, ?int $waiterId = null): array
     {
-        return DB::transaction(function () use ($diningTableId, $userId) {
+        return DB::transaction(function () use ($diningTableId, $userId, $waiterId) {
             $table = DiningTable::with('diningZone')->findOrFail($diningTableId);
             $order = $this->getOpenOrderForTable($diningTableId);
             if (! $order) {
@@ -162,12 +174,16 @@ class TableOrderService
                 ]);
             }
 
-            $order->update([
+            $orderUpdates = [
                 'last_sent_at' => $now,
                 'user_id' => $userId ?: $order->user_id,
-            ]);
+            ];
+            if ($waiterId) {
+                $orderUpdates['waiter_id'] = $waiterId;
+            }
+            $order->update($orderUpdates);
 
-            $this->syncTableServiceState($table, $userId, true);
+            $this->syncTableServiceState($table, $userId, true, $waiterId);
 
             $stationIds = $pending->pluck('kitchen_station_id')->filter()->unique()->values();
             $stations = Station::query()->whereIn('id', $stationIds)->get()->keyBy('id');
@@ -190,7 +206,7 @@ class TableOrderService
                 ];
             }
 
-            $fresh = $order->fresh(['lines.kitchenStation', 'diningTable.diningZone']);
+            $fresh = $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
 
             return [
                 'order' => $fresh,
@@ -201,9 +217,9 @@ class TableOrderService
         });
     }
 
-    public function updateLine(int $lineId, array $data, ?int $userId = null): TableOrder
+    public function updateLine(int $lineId, array $data, ?int $userId = null, ?int $waiterId = null): TableOrder
     {
-        return DB::transaction(function () use ($lineId, $data, $userId) {
+        return DB::transaction(function () use ($lineId, $data, $userId, $waiterId) {
             $line = TableOrderLine::with('order')->findOrFail($lineId);
             $order = $line->order;
             if (!$order || !$order->isOpen()) {
@@ -228,19 +244,26 @@ class TableOrderService
             }
 
             $line->save();
+            $updates = [];
             if ($userId) {
-                $order->update(['user_id' => $userId]);
+                $updates['user_id'] = $userId;
+            }
+            if ($waiterId) {
+                $updates['waiter_id'] = $waiterId;
+            }
+            if ($updates) {
+                $order->update($updates);
             }
 
             $this->recomputeTotals($order->fresh('lines'));
 
-            return $order->fresh(['lines.kitchenStation', 'diningTable.diningZone']);
+            return $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
         });
     }
 
-    public function removeLine(int $lineId, ?int $userId = null): TableOrder
+    public function removeLine(int $lineId, ?int $userId = null, ?int $waiterId = null): TableOrder
     {
-        return DB::transaction(function () use ($lineId, $userId) {
+        return DB::transaction(function () use ($lineId, $userId, $waiterId) {
             $line = TableOrderLine::with('order')->findOrFail($lineId);
             $order = $line->order;
             if (!$order || !$order->isOpen()) {
@@ -251,13 +274,20 @@ class TableOrderService
             }
 
             $line->delete();
+            $updates = [];
             if ($userId) {
-                $order->update(['user_id' => $userId]);
+                $updates['user_id'] = $userId;
+            }
+            if ($waiterId) {
+                $updates['waiter_id'] = $waiterId;
+            }
+            if ($updates) {
+                $order->update($updates);
             }
 
             $this->recomputeTotals($order->fresh('lines'));
 
-            return $order->fresh(['lines.kitchenStation', 'diningTable.diningZone']);
+            return $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
         });
     }
 
@@ -304,6 +334,7 @@ class TableOrderService
             'tip_percent' => $data['tip_percent'] ?? null,
             'customer_id' => $data['customer_id'] ?? null,
             'document_type' => $data['document_type'] ?? Sale::DOCUMENT_POS_TICKET,
+            'waiter_id' => $order->waiter_id,
             'lines' => $order->lines->map(fn (TableOrderLine $line) => [
                 'product_presentation_id' => (int) $line->product_presentation_id,
                 'qty' => (float) $line->qty,
@@ -343,7 +374,7 @@ class TableOrderService
             ]);
 
             return [
-                'order' => $freshOrder->fresh(['lines.kitchenStation', 'diningTable.diningZone']),
+                'order' => $freshOrder->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']),
                 'table' => $table->fresh('diningZone'),
             ];
         });
@@ -414,8 +445,12 @@ class TableOrderService
         ]);
     }
 
-    protected function syncTableServiceState(DiningTable $table, ?int $userId, bool $orderTaken): void
-    {
+    protected function syncTableServiceState(
+        DiningTable $table,
+        ?int $userId,
+        bool $orderTaken,
+        ?int $waiterId = null
+    ): void {
         $now = Carbon::now();
         $updates = [];
 
@@ -434,11 +469,18 @@ class TableOrderService
             $table->update($updates);
         }
 
+        $orderUpdates = [];
         if ($userId) {
+            $orderUpdates['user_id'] = $userId;
+        }
+        if ($waiterId) {
+            $orderUpdates['waiter_id'] = $waiterId;
+        }
+        if ($orderUpdates) {
             TableOrder::query()
                 ->where('dining_table_id', $table->id)
                 ->where('status', TableOrder::STATUS_OPEN)
-                ->update(['user_id' => $userId]);
+                ->update($orderUpdates);
         }
     }
 }
