@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\File;
 use App\Models\Place;
 use App\Models\Waiter;
 use App\Models\WaiterPairingChallenge;
@@ -181,10 +182,38 @@ class WaiterPairingService
         $company = $place?->company;
         $config = is_array($company?->configuration) ? $company->configuration : [];
         $templateColor = $config['template_color'] ?? $config['color'] ?? null;
+        $logoUrl = null;
+
+        $logoPath = null;
+        if ($company?->id) {
+            $file = File::query()
+                ->where('model_name', 'companies')
+                ->where(function ($query) use ($company) {
+                    $query->where('model_id', $company->id)
+                        ->orWhere('model_id', (string) $company->id);
+                })
+                ->where('name', 'PHOTO_LOGO')
+                ->where(function ($query) {
+                    $query->whereNull('status')
+                        ->orWhere('status', '')
+                        ->orWhereNotIn('status', ['eliminado', 'deleted', 'inactive']);
+                })
+                ->latest('id')
+                ->first();
+
+            // Prefer relative path so the SPA can resolve with its own URL_FILES.
+            $logoPath = $file?->url ?: null;
+            $logoUrl = $file?->full_url ?: null;
+            if ($logoUrl && ! str_starts_with((string) $logoUrl, 'http')) {
+                $logoUrl = null;
+            }
+        }
 
         return [
             'company_id' => $company?->id,
             'company_name' => $company?->name,
+            'logo_path' => $logoPath,
+            'logo_url' => $logoUrl,
             'template_color' => is_string($templateColor) && $templateColor !== ''
                 ? $templateColor
                 : '#3D6F9C',
