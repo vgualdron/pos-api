@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\Station;
 use App\Models\User;
 use App\Repositories\StationRepository;
@@ -194,7 +196,41 @@ class StationService
 
     protected function roleForStation(Station $station): string
     {
-        return $station->isKitchen() ? 'COCINA' : 'CAJA';
+        $roleName = $station->isKitchen() ? 'COCINA' : 'CAJA';
+        $this->ensureStationRole($roleName);
+
+        return $roleName;
+    }
+
+    protected function ensureStationRole(string $roleName): void
+    {
+        if ($roleName === 'COCINA') {
+            $permission = Permission::firstOrCreate(
+                ['name' => 'kitchen.attend', 'guard_name' => 'api'],
+                [
+                    'label' => 'Pantalla de cocina',
+                    'icon' => 'soup_kitchen',
+                    'route' => '/kitchen',
+                    'order' => 5,
+                    'subgroup' => 'Cocina',
+                ]
+            );
+
+            $role = Role::updateOrCreate(
+                ['name' => 'COCINA', 'guard_name' => 'api'],
+                ['route' => '/kitchen']
+            );
+            if (! $role->hasPermissionTo($permission)) {
+                $role->givePermissionTo($permission);
+            }
+
+            return;
+        }
+
+        Role::firstOrCreate(
+            ['name' => 'CAJA', 'guard_name' => 'api'],
+            ['route' => '/tables']
+        );
     }
 
     protected function resolveCompanyDomain($configuration): ?string
