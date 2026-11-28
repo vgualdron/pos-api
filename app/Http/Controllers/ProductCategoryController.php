@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\ProductCategoryService;
 use App\Support\PlaceScope;
+use App\Support\RequestActor;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,8 +18,8 @@ class ProductCategoryController extends Controller
     public function byPlace(Request $request, $place): JsonResponse
     {
         try {
-            PlaceScope::assert(
-                $request->user(),
+            RequestActor::assertPlace(
+                $request,
                 (int) $place,
                 'product-categories.allPlaces',
                 'products.allPlaces'

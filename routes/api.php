@@ -177,8 +177,11 @@ Route::group(['middleware' => ['auth:api'], 'prefix' => '/taxes'], function () {
     Route::get('/', [TaxController::class, 'index']);
 });
 
-Route::group(['middleware' => ['auth:api'], 'prefix' => '/product-categories'], function () {
+Route::group(['middleware' => ['auth.api_or_waiter'], 'prefix' => '/product-categories'], function () {
     Route::get('place/{place}', [ProductCategoryController::class, 'byPlace']);
+});
+
+Route::group(['middleware' => ['auth:api'], 'prefix' => '/product-categories'], function () {
     Route::get('{id}', [ProductCategoryController::class, 'show']);
     Route::post('/', [ProductCategoryController::class, 'store']);
     Route::put('{id}', [ProductCategoryController::class, 'update']);
