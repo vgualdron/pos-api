@@ -134,6 +134,7 @@ class WaiterPairingController extends Controller
 
             return response()->json([
                 'place_id' => (int) $session->place_id,
+                'place_name' => $session->place?->name,
                 'expires_at' => optional($session->expires_at)->toIso8601String(),
                 'waiter' => [
                     'id' => $session->waiter?->id,
