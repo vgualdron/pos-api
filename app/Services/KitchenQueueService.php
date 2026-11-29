@@ -27,7 +27,7 @@ class KitchenQueueService
     }
 
     /**
-     * Pending kitchen tickets grouped by dining table.
+     * Kitchen tickets grouped by dining table (pending + done stay visible while order is open).
      */
     public function queueForStation(Station $station): array
     {
@@ -40,11 +40,11 @@ class KitchenQueueService
             ])
             ->where('kitchen_station_id', $station->id)
             ->whereNotNull('sent_at')
-            ->whereNull('prepared_at')
             ->whereHas('order', function ($query) use ($station) {
                 $query->where('place_id', $station->place_id)
                     ->where('status', TableOrder::STATUS_OPEN);
             })
+            ->orderByRaw('CASE WHEN prepared_at IS NULL THEN 0 ELSE 1 END')
             ->orderBy('sent_at')
             ->orderBy('sort_order')
             ->orderBy('id')
@@ -53,18 +53,26 @@ class KitchenQueueService
         $grouped = $lines->groupBy(fn (TableOrderLine $line) => (int) $line->order->dining_table_id);
 
         $tables = [];
+        $pendingTotal = 0;
         foreach ($grouped as $diningTableId => $tableLines) {
             /** @var TableOrderLine $first */
             $first = $tableLines->first();
             $table = $first->order?->diningTable;
+            $pending = $tableLines->filter(fn (TableOrderLine $line) => ! $line->prepared_at);
+            $pendingCount = $pending->count();
+            $pendingTotal += $pendingCount;
+
             $tables[] = [
                 'dining_table_id' => (int) $diningTableId,
                 'table_code' => $table?->code,
                 'table_name' => $table?->name,
                 'zone_name' => $table?->diningZone?->name,
                 'waiter_name' => $first->order?->waiter?->name,
-                'oldest_sent_at' => optional($tableLines->min('sent_at'))->toIso8601String(),
-                'pending_count' => $tableLines->count(),
+                'oldest_sent_at' => optional(
+                    ($pending->isNotEmpty() ? $pending : $tableLines)->min('sent_at')
+                )->toIso8601String(),
+                'pending_count' => $pendingCount,
+                'all_done' => $pendingCount === 0,
                 'lines' => $tableLines->map(fn (TableOrderLine $line) => [
                     'id' => $line->id,
                     'product_name' => $line->product_name,
@@ -72,12 +80,19 @@ class KitchenQueueService
                     'qty' => (float) $line->qty,
                     'notes' => $line->notes,
                     'sent_at' => optional($line->sent_at)->toIso8601String(),
+                    'prepared_at' => optional($line->prepared_at)->toIso8601String(),
+                    'done' => $line->prepared_at !== null,
                     'send_batch_id' => $line->send_batch_id,
                 ])->values()->all(),
             ];
         }
 
         usort($tables, function ($a, $b) {
+            // Pending tables first, then by oldest send time.
+            if ((bool) $a['all_done'] !== (bool) $b['all_done']) {
+                return $a['all_done'] ? 1 : -1;
+            }
+
             return strcmp((string) ($a['oldest_sent_at'] ?? ''), (string) ($b['oldest_sent_at'] ?? ''));
         });
 
@@ -90,7 +105,7 @@ class KitchenQueueService
                 'place_id' => (int) $station->place_id,
             ],
             'tables' => $tables,
-            'pending_total' => $lines->count(),
+            'pending_total' => $pendingTotal,
         ];
     }
 
