@@ -61,6 +61,10 @@ class KitchenQueueService
             $pending = $tableLines->filter(fn (TableOrderLine $line) => ! $line->prepared_at);
             $pendingCount = $pending->count();
             $pendingTotal += $pendingCount;
+            $allDone = $pendingCount === 0;
+            // Pedido = primer envío a esta estación; finalizado = último ítem marcado listo.
+            $orderedAt = $tableLines->min('sent_at');
+            $finishedAt = $allDone ? $tableLines->max('prepared_at') : null;
 
             $tables[] = [
                 'dining_table_id' => (int) $diningTableId,
@@ -68,11 +72,11 @@ class KitchenQueueService
                 'table_name' => $table?->name,
                 'zone_name' => $table?->diningZone?->name,
                 'waiter_name' => $first->order?->waiter?->name,
-                'oldest_sent_at' => optional(
-                    ($pending->isNotEmpty() ? $pending : $tableLines)->min('sent_at')
-                )->toIso8601String(),
+                'ordered_at' => optional($orderedAt)->toIso8601String(),
+                'finished_at' => optional($finishedAt)->toIso8601String(),
+                'oldest_sent_at' => optional($orderedAt)->toIso8601String(),
                 'pending_count' => $pendingCount,
-                'all_done' => $pendingCount === 0,
+                'all_done' => $allDone,
                 'lines' => $tableLines->map(fn (TableOrderLine $line) => [
                     'id' => $line->id,
                     'product_name' => $line->product_name,
