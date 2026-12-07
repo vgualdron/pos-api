@@ -7,7 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 class Place extends Model
 {
     protected $with = ['company'];
-    protected $fillable = ['company_id', 'name', 'address', 'phone', 'email', 'status'];
+    protected $fillable = ['company_id', 'name', 'address', 'phone', 'email', 'print_agent_token', 'status'];
+
+    protected $hidden = ['print_agent_token'];
 
     public function company()
     {

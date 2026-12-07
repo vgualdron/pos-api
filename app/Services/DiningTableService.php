@@ -136,7 +136,10 @@ class DiningTableService
         return $table->fresh('diningZone');
     }
 
-    public function updateOperationalStatus(int $id, string $status): DiningTable
+    /**
+     * @return array{table: DiningTable, print_job: mixed, print_warning: ?string}
+     */
+    public function updateOperationalStatus(int $id, string $status): array
     {
         $table = $this->find($id);
         $status = $this->normalizeOperationalStatus($status);
@@ -149,7 +152,47 @@ class DiningTableService
             app(TableOrderService::class)->closeOpenOrdersForTable($table->id);
         }
 
-        return $table->fresh('diningZone');
+        $printJob = null;
+        $printWarning = null;
+
+        if ($status === DiningTable::OP_BILLING) {
+            $result = app(PrintJobService::class)->enqueuePrebillForTable($table->id);
+            $printJob = $result['job'];
+            $printWarning = $result['warning'];
+            $table = $result['table'];
+        } else {
+            $table = $table->fresh('diningZone');
+        }
+
+        return [
+            'table' => $table,
+            'print_job' => $printJob,
+            'print_warning' => $printWarning,
+        ];
+    }
+
+    /**
+     * @return array{table: DiningTable, print_job: mixed, print_warning: ?string}
+     */
+    public function requestPrebill(int $id): array
+    {
+        $table = $this->find($id);
+        if (($table->operational_status ?? DiningTable::OP_FREE) === DiningTable::OP_FREE) {
+            $table->update(array_merge(
+                ['operational_status' => DiningTable::OP_BILLING],
+                $this->timestampsForStatus($table, DiningTable::OP_BILLING)
+            ));
+        } elseif (($table->operational_status ?? '') !== DiningTable::OP_BILLING) {
+            $table->update(['operational_status' => DiningTable::OP_BILLING]);
+        }
+
+        $result = app(PrintJobService::class)->enqueuePrebillForTable($table->id);
+
+        return [
+            'table' => $result['table'],
+            'print_job' => $result['job'],
+            'print_warning' => $result['warning'],
+        ];
     }
 
     public function markOrderTaken(int $id): DiningTable

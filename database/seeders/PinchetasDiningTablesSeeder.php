@@ -27,16 +27,16 @@ class PinchetasDiningTablesSeeder extends Seeder
         }
 
         $layout = [
-            ['code' => 'M1', 'name' => 'Mesa 1', 'seats' => 4, 'zone' => 'Salón', 'sort_order' => 1],
-            ['code' => 'M2', 'name' => 'Mesa 2', 'seats' => 4, 'zone' => 'Salón', 'sort_order' => 2],
-            ['code' => 'M3', 'name' => 'Mesa 3', 'seats' => 2, 'zone' => 'Salón', 'sort_order' => 3],
-            ['code' => 'M4', 'name' => 'Mesa 4', 'seats' => 6, 'zone' => 'Salón', 'sort_order' => 4],
-            ['code' => 'M5', 'name' => 'Mesa 5', 'seats' => 4, 'zone' => 'Salón', 'sort_order' => 5],
-            ['code' => 'M6', 'name' => 'Mesa 6', 'seats' => 8, 'zone' => 'Salón', 'sort_order' => 6],
-            ['code' => 'T1', 'name' => 'Terraza 1', 'seats' => 4, 'zone' => 'Terraza', 'sort_order' => 10],
-            ['code' => 'T2', 'name' => 'Terraza 2', 'seats' => 4, 'zone' => 'Terraza', 'sort_order' => 11],
-            ['code' => 'T3', 'name' => 'Terraza 3', 'seats' => 6, 'zone' => 'Terraza', 'sort_order' => 12],
-            ['code' => 'T4', 'name' => 'Terraza 4', 'seats' => 2, 'zone' => 'Terraza', 'sort_order' => 13],
+            ['code' => 'Mesa 1', 'name' => 'Mesa 1', 'seats' => 4, 'zone' => 'Salón', 'sort_order' => 1],
+            ['code' => 'Mesa 2', 'name' => 'Mesa 2', 'seats' => 4, 'zone' => 'Salón', 'sort_order' => 2],
+            ['code' => 'Mesa 3', 'name' => 'Mesa 3', 'seats' => 2, 'zone' => 'Salón', 'sort_order' => 3],
+            ['code' => 'Mesa 4', 'name' => 'Mesa 4', 'seats' => 6, 'zone' => 'Salón', 'sort_order' => 4],
+            ['code' => 'Mesa 5', 'name' => 'Mesa 5', 'seats' => 4, 'zone' => 'Salón', 'sort_order' => 5],
+            ['code' => 'Mesa 6', 'name' => 'Mesa 6', 'seats' => 8, 'zone' => 'Salón', 'sort_order' => 6],
+            ['code' => 'Terraza 1', 'name' => 'Terraza 1', 'seats' => 4, 'zone' => 'Terraza', 'sort_order' => 10],
+            ['code' => 'Terraza 2', 'name' => 'Terraza 2', 'seats' => 4, 'zone' => 'Terraza', 'sort_order' => 11],
+            ['code' => 'Terraza 3', 'name' => 'Terraza 3', 'seats' => 6, 'zone' => 'Terraza', 'sort_order' => 12],
+            ['code' => 'Terraza 4', 'name' => 'Terraza 4', 'seats' => 2, 'zone' => 'Terraza', 'sort_order' => 13],
         ];
 
         foreach ($places as $place) {

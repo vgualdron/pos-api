@@ -92,11 +92,43 @@ class DiningTableController extends Controller
             $data = $request->validate([
                 'operational_status' => 'required|string|in:free,occupied,billing',
             ]);
-            $record = $this->service->updateOperationalStatus((int) $id, $data['operational_status']);
+            $result = $this->service->updateOperationalStatus((int) $id, $data['operational_status']);
+            $message = 'Estado de mesa actualizado';
+            if (! empty($result['print_job'])) {
+                $message = 'Cuenta marcada. Precuenta enviada a impresora.';
+            } elseif (! empty($result['print_warning'])) {
+                $message = $result['print_warning'];
+            }
 
-            return response()->json(['message' => 'Estado de mesa actualizado', 'data' => $record]);
+            return response()->json([
+                'message' => $message,
+                'data' => $result['table'],
+                'print_job' => $result['print_job'],
+                'print_warning' => $result['print_warning'],
+            ]);
         } catch (Exception $e) {
             return response()->json(['error' => 'Error al cambiar estado', 'message' => $e->getMessage()], 400);
+        }
+    }
+
+    public function prebill(Request $request, $id): JsonResponse
+    {
+        try {
+            $existing = $this->service->find((int) $id);
+            RequestActor::assertPlace($request, (int) $existing->place_id, 'dining-tables.allPlaces');
+            $result = $this->service->requestPrebill((int) $id);
+            $message = ! empty($result['print_job'])
+                ? 'Precuenta enviada a impresora'
+                : ($result['print_warning'] ?: 'Precuenta no enviada');
+
+            return response()->json([
+                'message' => $message,
+                'data' => $result['table'],
+                'print_job' => $result['print_job'],
+                'print_warning' => $result['print_warning'],
+            ]);
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Error al imprimir precuenta', 'message' => $e->getMessage()], 400);
         }
     }
 

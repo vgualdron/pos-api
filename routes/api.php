@@ -32,6 +32,7 @@ use App\Http\Controllers\PosResolutionSettingController;
 use App\Http\Controllers\WaiterController;
 use App\Http\Controllers\WaiterPairingController;
 use App\Http\Controllers\KitchenController;
+use App\Http\Controllers\PrintAgentController;
 
 Route::get('/health', function (Request $request) {
     return 'Health ... active';
@@ -202,6 +203,16 @@ Route::group(['middleware' => ['auth.api_or_waiter'], 'prefix' => '/dining-table
     Route::get('{id}', [DiningTableController::class, 'show']);
     Route::patch('{id}/status', [DiningTableController::class, 'updateStatus']);
     Route::patch('{id}/order-taken', [DiningTableController::class, 'markOrderTaken']);
+    Route::post('{id}/prebill', [DiningTableController::class, 'prebill']);
+});
+
+Route::group(['prefix' => '/print-agent'], function () {
+    Route::get('jobs', [PrintAgentController::class, 'poll']);
+    Route::post('jobs/{id}/ack', [PrintAgentController::class, 'ack']);
+});
+
+Route::group(['middleware' => ['auth:api'], 'prefix' => '/print-agent'], function () {
+    Route::post('places/{placeId}/token', [PrintAgentController::class, 'issueToken']);
 });
 
 Route::group(['middleware' => ['auth:api'], 'prefix' => '/dining-tables'], function () {

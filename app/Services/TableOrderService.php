@@ -207,12 +207,24 @@ class TableOrderService
             }
 
             $fresh = $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
+            $tableLabel = trim((string) ($table->name ?: $table->code ?: 'Mesa'));
+            $printJobs = app(PrintJobService::class)->enqueueKitchenBatches(
+                (int) $table->place_id,
+                $batches,
+                [
+                    'table_label' => $tableLabel,
+                    'zone_name' => $table->diningZone?->name,
+                    'waiter_name' => $fresh->waiter?->name,
+                    'sent_at' => $now->toIso8601String(),
+                ]
+            );
 
             return [
                 'order' => $fresh,
                 'batches' => $batches,
                 'send_batch_id' => $batchId,
                 'invoice_printer_ip' => $table->diningZone?->invoice_printer_ip,
+                'print_jobs' => $printJobs->values(),
             ];
         });
     }
