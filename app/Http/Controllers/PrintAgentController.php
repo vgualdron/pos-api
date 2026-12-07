@@ -20,10 +20,12 @@ class PrintAgentController extends Controller
             $place = $this->placeFromAgent($request);
             $limit = (int) $request->query('limit', 10);
             $jobs = $this->service->claimPending((int) $place->id, $limit);
+            $pollSeconds = max(2, min(60, (int) ($place->print_poll_seconds ?: 3)));
 
             return response()->json([
                 'place_id' => $place->id,
                 'place_name' => $place->name,
+                'poll_seconds' => $pollSeconds,
                 'data' => $jobs->map(fn ($job) => [
                     'id' => $job->id,
                     'type' => $job->type,

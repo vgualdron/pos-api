@@ -13,7 +13,7 @@ use Illuminate\Http\JsonResponse;
 class PlaceController extends Controller
 {
     protected $service;
-    protected array $fields = ['company_id', 'name', 'address', 'phone', 'email', 'status'];
+    protected array $fields = ['company_id', 'name', 'address', 'phone', 'email', 'print_poll_seconds', 'status'];
 
     public function __construct(PlaceService $service)
     {
@@ -59,6 +59,7 @@ class PlaceController extends Controller
     {
         try {
             $data = $request->only($this->fields);
+            $data = $this->normalizePrintPoll($data);
             CompanyScope::assert($request->user(), (int) ($data['company_id'] ?? 0));
             $r = $this->service->create($data);
             $m = $r ? 'Registro creado con éxito' : 'No se realizó la creación del registro';
@@ -75,6 +76,7 @@ class PlaceController extends Controller
             $place = $this->service->find($id);
             $this->assertPlaceAccess($request, $place);
             $data = $request->only($this->fields);
+            $data = $this->normalizePrintPoll($data);
             if (! empty($data['company_id'])) {
                 CompanyScope::assert($request->user(), (int) $data['company_id']);
             }
@@ -139,5 +141,17 @@ class PlaceController extends Controller
         }
 
         CompanyScope::assert($user, (int) $place->company_id);
+    }
+
+    protected function normalizePrintPoll(array $data): array
+    {
+        if (! array_key_exists('print_poll_seconds', $data) || $data['print_poll_seconds'] === null || $data['print_poll_seconds'] === '') {
+            return $data;
+        }
+
+        $seconds = (int) $data['print_poll_seconds'];
+        $data['print_poll_seconds'] = max(2, min(60, $seconds));
+
+        return $data;
     }
 }
