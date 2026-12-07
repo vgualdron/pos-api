@@ -141,9 +141,9 @@ class PrintJobService
         return $job->fresh();
     }
 
-    public function ensurePlaceToken(Place $place): string
+    public function ensurePlaceToken(Place $place, bool $rotate = false): string
     {
-        if (! empty($place->print_agent_token)) {
+        if (! $rotate && ! empty($place->print_agent_token)) {
             return (string) $place->print_agent_token;
         }
 

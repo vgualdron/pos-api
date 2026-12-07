@@ -69,14 +69,19 @@ class PrintAgentController extends Controller
         try {
             PlaceScope::assert($request->user(), (int) $placeId, 'places.edit');
             $place = \App\Models\Place::query()->findOrFail((int) $placeId);
-            $token = $this->service->ensurePlaceToken($place);
+            $rotate = filter_var($request->input('rotate', false), FILTER_VALIDATE_BOOLEAN);
+            $hadToken = ! empty($place->print_agent_token);
+            $token = $this->service->ensurePlaceToken($place, $rotate);
 
             return response()->json([
-                'message' => 'Token de agente listo',
+                'message' => $rotate
+                    ? 'Token regenerado. Actualiza el .env del agente.'
+                    : ($hadToken ? 'Token de agente' : 'Token de agente creado'),
                 'data' => [
                     'place_id' => $place->id,
                     'place_name' => $place->name,
                     'print_agent_token' => $token,
+                    'rotated' => $rotate,
                 ],
             ]);
         } catch (Exception $e) {
