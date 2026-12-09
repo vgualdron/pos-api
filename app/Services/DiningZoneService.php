@@ -44,6 +44,12 @@ class DiningZoneService
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'prebill_printer_ip' => $this->normalizeIp($data['prebill_printer_ip'] ?? null),
             'invoice_printer_ip' => $this->normalizeIp($data['invoice_printer_ip'] ?? null),
+            'prebill_include_tip' => array_key_exists('prebill_include_tip', $data)
+                ? (bool) $data['prebill_include_tip']
+                : true,
+            'invoice_include_tip' => array_key_exists('invoice_include_tip', $data)
+                ? (bool) $data['invoice_include_tip']
+                : true,
             'status' => ($data['status'] ?? DiningZone::STATUS_ACTIVE) === DiningZone::STATUS_INACTIVE
                 ? DiningZone::STATUS_INACTIVE
                 : DiningZone::STATUS_ACTIVE,
@@ -84,6 +90,12 @@ class DiningZoneService
         }
         if (array_key_exists('invoice_printer_ip', $data)) {
             $data['invoice_printer_ip'] = $this->normalizeIp($data['invoice_printer_ip']);
+        }
+        if (array_key_exists('prebill_include_tip', $data)) {
+            $data['prebill_include_tip'] = (bool) $data['prebill_include_tip'];
+        }
+        if (array_key_exists('invoice_include_tip', $data)) {
+            $data['invoice_include_tip'] = (bool) $data['invoice_include_tip'];
         }
 
         $zone->update($data);

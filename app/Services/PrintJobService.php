@@ -208,6 +208,18 @@ class PrintJobService
         ])->values()->all();
 
         $tableLabel = trim((string) ($table->name ?: $table->code ?: 'Mesa'));
+        $includeTip = $table->diningZone?->prebill_include_tip !== false;
+        $total = (float) $order->total;
+        $tipSuggestions = [];
+        if ($includeTip && $total > 0) {
+            foreach ([10, 15] as $percent) {
+                $tipSuggestions[] = [
+                    'percent' => $percent,
+                    'amount' => round($total * ($percent / 100), 0),
+                    'total_with_tip' => round($total * (1 + ($percent / 100)), 0),
+                ];
+            }
+        }
 
         return [
             'title' => 'PRECUENTA',
@@ -220,7 +232,9 @@ class PrintJobService
             'subtotal' => (float) $order->subtotal,
             'discount_amount' => (float) ($order->discount_amount ?? 0),
             'tax_total' => (float) $order->tax_total,
-            'total' => (float) $order->total,
+            'total' => $total,
+            'include_tip' => $includeTip,
+            'tip_suggestions' => $tipSuggestions,
             'footnote' => 'Documento no fiscal. Solicite factura al pagar.',
         ];
     }
@@ -266,7 +280,10 @@ class PrintJobService
             'subtotal' => (float) $sale->subtotal,
             'discount_amount' => (float) ($sale->discount_amount ?? 0),
             'tax_total' => (float) $sale->tax_total,
-            'tip_amount' => (float) ($sale->tip_amount ?? 0),
+            'include_tip' => $table?->diningZone?->invoice_include_tip !== false,
+            'tip_amount' => ($table?->diningZone?->invoice_include_tip === false)
+                ? 0.0
+                : (float) ($sale->tip_amount ?? 0),
             'total' => (float) $sale->total,
             'payments' => $payments,
             'footnote' => $docType === Sale::DOCUMENT_ELECTRONIC_INVOICE

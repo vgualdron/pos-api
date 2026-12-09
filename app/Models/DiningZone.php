@@ -18,16 +18,22 @@ class DiningZone extends Model
         'sort_order',
         'prebill_printer_ip',
         'invoice_printer_ip',
+        'prebill_include_tip',
+        'invoice_include_tip',
         'status',
     ];
 
     protected $casts = [
         'sort_order' => 'integer',
+        'prebill_include_tip' => 'boolean',
+        'invoice_include_tip' => 'boolean',
     ];
 
     protected $attributes = [
         'sort_order' => 0,
         'status' => self::STATUS_ACTIVE,
+        'prebill_include_tip' => true,
+        'invoice_include_tip' => true,
     ];
 
     public function place(): BelongsTo

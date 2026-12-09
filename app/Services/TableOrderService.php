@@ -428,6 +428,7 @@ class TableOrderService
             throw new Exception('La caja seleccionada no pertenece a la sede de la mesa.');
         }
 
+        $allowInvoiceTip = $table->diningZone?->invoice_include_tip !== false;
         $salePayload = [
             'station_id' => $station->id,
             'payments' => $data['payments'] ?? [],
@@ -438,8 +439,8 @@ class TableOrderService
             'discount_percent' => array_key_exists('discount_percent', $data)
                 ? $data['discount_percent']
                 : ($order->discount_percent ?? null),
-            'tip_amount' => $data['tip_amount'] ?? 0,
-            'tip_percent' => $data['tip_percent'] ?? null,
+            'tip_amount' => $allowInvoiceTip ? ($data['tip_amount'] ?? 0) : 0,
+            'tip_percent' => $allowInvoiceTip ? ($data['tip_percent'] ?? null) : null,
             'customer_id' => $data['customer_id'] ?? null,
             'document_type' => $data['document_type'] ?? Sale::DOCUMENT_POS_TICKET,
             'waiter_id' => $order->waiter_id,

@@ -47,6 +47,8 @@ class DiningZoneController extends Controller
                 'sort_order' => 'nullable|integer|min:0|max:9999',
                 'prebill_printer_ip' => 'nullable|string|max:45',
                 'invoice_printer_ip' => 'nullable|string|max:45',
+                'prebill_include_tip' => 'nullable|boolean',
+                'invoice_include_tip' => 'nullable|boolean',
                 'status' => 'nullable|string|max:20',
             ]);
             PlaceScope::assert($request->user(), (int) $data['place_id'], 'dining-zones.allPlaces');
@@ -68,6 +70,8 @@ class DiningZoneController extends Controller
                 'sort_order' => 'nullable|integer|min:0|max:9999',
                 'prebill_printer_ip' => 'nullable|string|max:45',
                 'invoice_printer_ip' => 'nullable|string|max:45',
+                'prebill_include_tip' => 'nullable|boolean',
+                'invoice_include_tip' => 'nullable|boolean',
                 'status' => 'nullable|string|max:20',
             ]);
             $record = $this->service->update((int) $id, $data);
