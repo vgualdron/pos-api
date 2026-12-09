@@ -66,6 +66,8 @@ class TableOrderController extends Controller
                 'qty' => 'required|numeric|min:0.001|max:9999',
                 'notes' => 'nullable|string|max:500',
                 'unit_price' => 'nullable|numeric|min:0',
+                'half_mode' => 'nullable|string|in:whole,half_half',
+                'half_b_product_id' => 'nullable|integer|exists:products,id',
             ]);
 
             $order = $this->service->addLine(

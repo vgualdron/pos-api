@@ -52,6 +52,9 @@ class ProductCategoryService
             'show_on_register' => array_key_exists('show_on_register', $data)
                 ? (bool) $data['show_on_register']
                 : true,
+            'allows_half_and_half' => array_key_exists('allows_half_and_half', $data)
+                ? (bool) $data['allows_half_and_half']
+                : false,
             'kitchen_station_id' => $data['kitchen_station_id'] ?? null,
         ]);
     }
@@ -77,6 +80,10 @@ class ProductCategoryService
 
         if (array_key_exists('show_on_register', $data)) {
             $data['show_on_register'] = (bool) $data['show_on_register'];
+        }
+
+        if (array_key_exists('allows_half_and_half', $data)) {
+            $data['allows_half_and_half'] = (bool) $data['allows_half_and_half'];
         }
 
         if (array_key_exists('kitchen_station_id', $data) && ! $data['kitchen_station_id']) {

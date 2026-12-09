@@ -95,10 +95,12 @@ class TableOrderService
                 throw new Exception('La cantidad debe ser mayor a 0.');
             }
 
+            $half = app(HalfAndHalfService::class)->resolve($presentation, $data);
+
             $tax = $presentation->tax ?: SalePricing::defaultTax();
             $unitPrice = array_key_exists('unit_price', $data) && $data['unit_price'] !== null && $data['unit_price'] !== ''
                 ? round((float) $data['unit_price'], 2)
-                : round((float) $presentation->sale_price, 2);
+                : (float) $half['unit_price'];
 
             if ($unitPrice < 0) {
                 throw new Exception('El precio no puede ser negativo.');
@@ -121,7 +123,7 @@ class TableOrderService
                 'product_id' => $presentation->product_id,
                 'product_presentation_id' => $presentation->id,
                 'kitchen_station_id' => $kitchenStationId,
-                'product_name' => $presentation->product?->name ?: 'Producto',
+                'product_name' => $half['product_name'],
                 'presentation_name' => $presentation->name,
                 'qty' => $qty,
                 'factor' => $factor,
@@ -136,6 +138,13 @@ class TableOrderService
                 'tax_amount' => 0,
                 'line_total' => 0,
                 'notes' => $notes !== '' ? $notes : null,
+                'half_mode' => $half['half_mode'],
+                'half_a_product_id' => $half['half_a_product_id'],
+                'half_b_product_id' => $half['half_b_product_id'],
+                'half_a_name' => $half['half_a_name'],
+                'half_b_name' => $half['half_b_name'],
+                'half_a_unit_price' => $half['half_a_unit_price'],
+                'half_b_unit_price' => $half['half_b_unit_price'],
                 'sort_order' => $maxSort + 1,
             ]);
 
@@ -224,14 +233,10 @@ class TableOrderService
                     'station_name' => $station?->name ?: 'Sin estación',
                     'printer_ip' => $station?->printer_ip,
                     'ticket_kind' => $ticketKind,
-                    'lines' => $lines->values()->map(fn ($line) => [
-                        'id' => $line->id,
-                        'action' => $ticketKind === 'AGREGADO' ? 'AGREGAR' : ($ticketKind === 'REENVIO' ? 'REENVIO' : 'PEDIDO'),
-                        'product_name' => $line->product_name,
-                        'presentation_name' => $line->presentation_name,
-                        'qty' => (float) $line->qty,
-                        'notes' => $line->notes,
-                    ])->all(),
+                    'lines' => $lines->values()->map(fn ($line) => $this->kitchenLinePayload(
+                        $line,
+                        $ticketKind === 'AGREGADO' ? 'AGREGAR' : ($ticketKind === 'REENVIO' ? 'REENVIO' : 'PEDIDO')
+                    ))->all(),
                 ];
             }
 
@@ -319,11 +324,7 @@ class TableOrderService
                     'printer_ip' => $station?->printer_ip,
                     'ticket_kind' => 'CAMBIO',
                     'lines' => [[
-                        'id' => $line->id,
-                        'action' => 'CAMBIO',
-                        'product_name' => $line->product_name,
-                        'presentation_name' => $line->presentation_name,
-                        'qty' => (float) $line->qty,
+                        ...$this->kitchenLinePayload($line, 'CAMBIO'),
                         'notes' => trim('Antes: '.$oldQty.' → Ahora: '.(float) $line->qty.($line->notes ? ' · '.$line->notes : '')),
                     ]],
                 ]];
@@ -350,14 +351,7 @@ class TableOrderService
             }
 
             $wasSent = $line->sent_at !== null;
-            $snapshot = [
-                'id' => $line->id,
-                'action' => 'QUITAR',
-                'product_name' => $line->product_name,
-                'presentation_name' => $line->presentation_name,
-                'qty' => (float) $line->qty,
-                'notes' => $line->notes,
-            ];
+            $snapshot = $this->kitchenLinePayload($line, 'QUITAR');
             $station = $line->kitchenStation;
             $placeId = (int) $order->place_id;
 
@@ -448,6 +442,8 @@ class TableOrderService
                 'product_presentation_id' => (int) $line->product_presentation_id,
                 'qty' => (float) $line->qty,
                 'unit_price' => (float) $line->unit_price,
+                'half_mode' => $line->half_mode ?: HalfAndHalfService::MODE_WHOLE,
+                'half_b_product_id' => $line->half_b_product_id ? (int) $line->half_b_product_id : null,
             ])->all(),
         ];
 
@@ -604,14 +600,9 @@ class TableOrderService
                         'station_name' => $station?->name ?: 'Sin estación',
                         'printer_ip' => $station?->printer_ip,
                         'ticket_kind' => 'CAMBIO MESA',
-                        'lines' => $lines->values()->map(fn ($line) => [
-                            'id' => $line->id,
-                            'action' => 'CAMBIO MESA',
-                            'product_name' => $line->product_name,
-                            'presentation_name' => $line->presentation_name,
-                            'qty' => (float) $line->qty,
-                            'notes' => $line->notes,
-                        ])->all(),
+                        'lines' => $lines->values()->map(
+                            fn ($line) => $this->kitchenLinePayload($line, 'CAMBIO MESA')
+                        )->all(),
                     ];
                 }
 
@@ -637,6 +628,21 @@ class TableOrderService
                 'batches' => $batches,
             ];
         });
+    }
+
+    protected function kitchenLinePayload(TableOrderLine $line, string $action): array
+    {
+        return [
+            'id' => $line->id,
+            'action' => $action,
+            'product_name' => $line->product_name,
+            'presentation_name' => $line->presentation_name,
+            'qty' => (float) $line->qty,
+            'notes' => $line->notes,
+            'half_mode' => $line->half_mode ?: HalfAndHalfService::MODE_WHOLE,
+            'half_a_name' => $line->half_a_name,
+            'half_b_name' => $line->half_b_name,
+        ];
     }
 
     protected function recomputeTotals(TableOrder $order): void

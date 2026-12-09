@@ -72,6 +72,8 @@ class SaleController extends Controller
                 'lines.*.qty' => 'required|numeric|min:0.0001',
                 'lines.*.unit_price' => 'nullable|numeric|min:0',
                 'lines.*.tax_id' => 'nullable|integer|exists:taxes,id',
+                'lines.*.half_mode' => 'nullable|string|in:whole,half_half',
+                'lines.*.half_b_product_id' => 'nullable|integer|exists:products,id',
                 'payment_method' => ['nullable', Rule::in(Sale::PAYMENT_METHODS)],
                 'amount_received' => 'nullable|numeric|min:0',
                 'payments' => 'nullable|array|min:1',

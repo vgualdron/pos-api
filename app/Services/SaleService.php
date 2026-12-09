@@ -97,7 +97,7 @@ class SaleService
             $itemsSubtotal = 0.0;
 
             foreach ($lines as $row) {
-                $presentation = ProductPresentation::with(['product', 'tax'])->findOrFail($row['product_presentation_id']);
+                $presentation = ProductPresentation::with(['product.category', 'tax'])->findOrFail($row['product_presentation_id']);
                 $product = $presentation->product;
 
                 if ((int) $product->place_id !== (int) $station->place_id) {
@@ -113,9 +113,11 @@ class SaleService
                     throw new Exception('La cantidad vendida debe ser mayor que 0.');
                 }
 
+                $half = app(HalfAndHalfService::class)->resolve($presentation, $row);
+
                 $factor = (float) $presentation->factor;
                 $qtyBase = round($qty * $factor, 4);
-                $catalogPrice = (float) $presentation->sale_price;
+                $catalogPrice = (float) $half['expected_catalog_price'];
                 $unitPrice = $catalogPrice;
 
                 if (array_key_exists('unit_price', $row) && $row['unit_price'] !== null && $row['unit_price'] !== '') {
@@ -147,6 +149,7 @@ class SaleService
                     'tax' => $tax,
                     'tax_rate' => $taxRate,
                     'line_gross' => $lineGross,
+                    'half' => $half,
                 ];
             }
 
@@ -185,6 +188,7 @@ class SaleService
                 $split = SalePricing::splitGross($linePayable, $row['tax_rate']);
 
                 $tax = $row['tax'];
+                $half = $row['half'];
                 $saleLine = $sale->lines()->create([
                     'product_id' => $row['product']->id,
                     'product_presentation_id' => $row['presentation']->id,
@@ -201,6 +205,13 @@ class SaleService
                     'tax_amount' => $split['tax'],
                     'line_total' => $linePayable,
                     'cost_total' => 0,
+                    'half_mode' => $half['half_mode'],
+                    'half_a_product_id' => $half['half_a_product_id'],
+                    'half_b_product_id' => $half['half_b_product_id'],
+                    'half_a_name' => $half['half_a_name'],
+                    'half_b_name' => $half['half_b_name'],
+                    'half_a_unit_price' => $half['half_a_unit_price'],
+                    'half_b_unit_price' => $half['half_b_unit_price'],
                 ]);
 
                 $lineCost = $this->consumeStockForLine(
@@ -209,7 +220,9 @@ class SaleService
                     $row['presentation'],
                     (float) $row['qty'],
                     (float) $row['qty_base'],
-                    $saleLine->id
+                    $saleLine->id,
+                    $half['half_mode'],
+                    $half['half_b_product']
                 );
 
                 $saleLine->update(['cost_total' => $lineCost]);
@@ -582,6 +595,55 @@ class SaleService
     }
 
     protected function consumeStockForLine(
+        int $placeId,
+        Product $product,
+        ProductPresentation $presentation,
+        float $qty,
+        float $qtyBase,
+        int $saleLineId,
+        string $halfMode = HalfAndHalfService::MODE_WHOLE,
+        ?Product $halfBProduct = null
+    ): float {
+        $isHalf = HalfAndHalfService::isHalfHalf($halfMode) && $halfBProduct;
+
+        if ($isHalf) {
+            $halfQty = round($qty * 0.5, 4);
+            $halfQtyBase = round($qtyBase * 0.5, 4);
+            $costA = $this->consumeStockForSingleProduct(
+                $placeId,
+                $product,
+                $presentation,
+                $halfQty,
+                $halfQtyBase,
+                $saleLineId
+            );
+            $presentationB = $halfBProduct->presentations
+                ->first(fn ($row) => ($row->status ?? 'activo') === 'activo' && $row->is_default)
+                ?: $halfBProduct->presentations->first(fn ($row) => ($row->status ?? 'activo') === 'activo');
+            $factorB = max(0.0001, (float) ($presentationB?->factor ?: 1));
+            $costB = $this->consumeStockForSingleProduct(
+                $placeId,
+                $halfBProduct,
+                $presentationB ?: $presentation,
+                $halfQty,
+                round($halfQty * $factorB, 4),
+                $saleLineId
+            );
+
+            return round($costA + $costB, 4);
+        }
+
+        return $this->consumeStockForSingleProduct(
+            $placeId,
+            $product,
+            $presentation,
+            $qty,
+            $qtyBase,
+            $saleLineId
+        );
+    }
+
+    protected function consumeStockForSingleProduct(
         int $placeId,
         Product $product,
         ProductPresentation $presentation,

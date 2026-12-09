@@ -26,6 +26,13 @@ class SaleLine extends Model
         'tax_amount',
         'line_total',
         'cost_total',
+        'half_mode',
+        'half_a_product_id',
+        'half_b_product_id',
+        'half_a_name',
+        'half_b_name',
+        'half_a_unit_price',
+        'half_b_unit_price',
     ];
 
     protected $casts = [
@@ -40,6 +47,8 @@ class SaleLine extends Model
         'tax_amount' => 'float',
         'line_total' => 'float',
         'cost_total' => 'float',
+        'half_a_unit_price' => 'float',
+        'half_b_unit_price' => 'float',
     ];
 
     protected $appends = ['profit', 'qty_remaining'];

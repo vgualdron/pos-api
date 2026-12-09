@@ -214,10 +214,20 @@ class PrintJobService
     {
         $lines = $order->lines->map(fn ($line) => [
             'qty' => (float) $line->qty,
-            'product_name' => (string) $line->product_name,
-            'presentation_name' => $line->presentation_name,
+            'product_name' => HalfAndHalfService::displayName(
+                $line->half_mode,
+                $line->half_a_name,
+                $line->half_b_name,
+                $line->product_name
+            ),
+            'presentation_name' => HalfAndHalfService::isHalfHalf($line->half_mode)
+                ? null
+                : $line->presentation_name,
             'unit_price' => (float) $line->unit_price,
             'line_total' => (float) $line->line_total,
+            'half_mode' => $line->half_mode ?: HalfAndHalfService::MODE_WHOLE,
+            'half_a_name' => $line->half_a_name,
+            'half_b_name' => $line->half_b_name,
         ])->values()->all();
 
         $tableLabel = trim((string) ($table->name ?: $table->code ?: 'Mesa'));
@@ -258,11 +268,21 @@ class PrintJobService
     {
         $lines = $sale->lines->map(fn ($line) => [
             'qty' => (float) $line->qty,
-            'product_name' => (string) ($line->product?->name ?: 'Producto'),
-            'presentation_name' => $line->presentation?->name,
+            'product_name' => HalfAndHalfService::displayName(
+                $line->half_mode,
+                $line->half_a_name,
+                $line->half_b_name,
+                $line->product?->name
+            ),
+            'presentation_name' => HalfAndHalfService::isHalfHalf($line->half_mode)
+                ? null
+                : $line->presentation?->name,
             'unit_price' => (float) $line->unit_price,
             'line_total' => (float) ($line->line_total ?? 0),
             'notes' => null,
+            'half_mode' => $line->half_mode ?: HalfAndHalfService::MODE_WHOLE,
+            'half_a_name' => $line->half_a_name,
+            'half_b_name' => $line->half_b_name,
         ])->values()->all();
 
         $payments = $sale->payments->map(fn ($payment) => [

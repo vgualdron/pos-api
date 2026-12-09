@@ -14,6 +14,7 @@ class ProductCategory extends Model
         'sort_order',
         'status',
         'show_on_register',
+        'allows_half_and_half',
         'kitchen_station_id',
     ];
 
@@ -22,10 +23,12 @@ class ProductCategory extends Model
     protected $casts = [
         'sort_order' => 'integer',
         'show_on_register' => 'boolean',
+        'allows_half_and_half' => 'boolean',
     ];
 
     protected $attributes = [
         'show_on_register' => true,
+        'allows_half_and_half' => false,
     ];
 
     public function place(): BelongsTo

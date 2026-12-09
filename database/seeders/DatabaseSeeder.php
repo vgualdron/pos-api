@@ -63,6 +63,9 @@ class DatabaseSeeder extends Seeder
         $this->call(PinchetasBootstrapSeeder::class);
         $this->call(PinchetasCatalogSeeder::class);
         $this->call(PinchetasDiningTablesSeeder::class);
+        $this->call(ChimpasBootstrapSeeder::class);
+        $this->call(ChimpasCatalogSeeder::class);
+        $this->call(ChimpasDiningTablesSeeder::class);
 
         $role = Role::where('name', 'ADMINISTRADOR')
             ->where('guard_name', 'api')
