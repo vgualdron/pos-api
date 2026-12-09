@@ -277,7 +277,18 @@ class PrintJobService
             ? trim((string) ($table->name ?: $table->code ?: 'Mesa'))
             : null;
 
-        $customerDoc = $sale->customer?->document_number;
+        $customer = $sale->customer;
+        $customerName = $customer
+            ? trim((string) ($customer->display_name ?: $customer->legal_name ?: ''))
+            : '';
+        $customerDoc = '';
+        if ($customer) {
+            $customerDoc = trim((string) ($customer->document_number ?: ''));
+            $dv = trim((string) ($customer->verification_digit ?? ''));
+            if ($customerDoc !== '' && $dv !== '') {
+                $customerDoc .= '-'.$dv;
+            }
+        }
         $brand = app(EscPosLogoService::class)->brandForPlaceId((int) $sale->place_id);
 
         return array_merge($brand, [
@@ -289,8 +300,8 @@ class PrintJobService
             'table_label' => $tableLabel,
             'zone_name' => $table?->diningZone?->name,
             'waiter_name' => $sale->waiter?->name,
-            'customer_name' => $sale->customer?->name,
-            'customer_document' => $customerDoc,
+            'customer_name' => $customerName !== '' ? $customerName : null,
+            'customer_document' => $customerDoc !== '' ? $customerDoc : null,
             'printed_at' => Carbon::now()->toIso8601String(),
             'sold_at' => optional($sale->sold_at ?? $sale->created_at)->toIso8601String(),
             'lines' => $lines,
