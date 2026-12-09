@@ -218,7 +218,6 @@ class PrintJobService
             'presentation_name' => $line->presentation_name,
             'unit_price' => (float) $line->unit_price,
             'line_total' => (float) $line->line_total,
-            'notes' => $line->notes,
         ])->values()->all();
 
         $tableLabel = trim((string) ($table->name ?: $table->code ?: 'Mesa'));
