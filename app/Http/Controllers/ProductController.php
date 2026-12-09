@@ -57,7 +57,7 @@ class ProductController extends Controller
                 'sku' => 'nullable|string|max:80',
                 'barcode' => 'nullable|string|max:80',
                 'base_unit_name' => 'required|string|max:40',
-                'inventory_mode' => 'nullable|string|in:standard,recipe',
+                'inventory_mode' => 'nullable|string|in:standard,recipe,none',
                 'min_stock' => 'nullable|numeric|min:0',
                 'status' => 'nullable|string|max:20',
                 // Opening inventory for businesses that already have stock (no purchase yet).
@@ -99,7 +99,7 @@ class ProductController extends Controller
                 'sku' => 'nullable|string|max:80',
                 'barcode' => 'nullable|string|max:80',
                 'base_unit_name' => 'sometimes|string|max:40',
-                'inventory_mode' => 'nullable|string|in:standard,recipe',
+                'inventory_mode' => 'nullable|string|in:standard,recipe,none',
                 'min_stock' => 'nullable|numeric|min:0',
                 'status' => 'nullable|string|max:20',
                 'presentations' => 'sometimes|array|min:1',

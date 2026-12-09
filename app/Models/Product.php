@@ -12,6 +12,9 @@ class Product extends Model
 
     public const INVENTORY_RECIPE = 'recipe';
 
+    /** Sell without consuming stock lots (e.g. pizzas without ingredient control). */
+    public const INVENTORY_NONE = 'none';
+
     protected $fillable = [
         'place_id',
         'product_category_id',
@@ -70,6 +73,18 @@ class Product extends Model
     public function usesRecipeInventory(): bool
     {
         return ($this->inventory_mode ?? self::INVENTORY_STANDARD) === self::INVENTORY_RECIPE;
+    }
+
+    public function tracksInventory(): bool
+    {
+        $mode = $this->inventory_mode ?? self::INVENTORY_STANDARD;
+
+        return $mode !== self::INVENTORY_NONE;
+    }
+
+    public function usesOwnStockInventory(): bool
+    {
+        return ($this->inventory_mode ?? self::INVENTORY_STANDARD) === self::INVENTORY_STANDARD;
     }
 
     public function getStockOnHandAttribute(): float

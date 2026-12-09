@@ -589,6 +589,10 @@ class SaleService
         float $qtyBase,
         int $saleLineId
     ): float {
+        if (! $product->tracksInventory()) {
+            return 0.0;
+        }
+
         if ($product->usesRecipeInventory()) {
             $product->loadMissing('recipeItems.ingredient');
             $items = $product->recipeItems;

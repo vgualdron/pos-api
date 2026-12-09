@@ -100,9 +100,7 @@ class ProductService
             $this->syncPresentations($product, $presentations);
             $this->syncRecipeItems($product, $recipeItems);
 
-            if ($product->usesRecipeInventory()) {
-                // Composed products do not hold their own stock.
-            } else {
+            if ($product->usesOwnStockInventory()) {
                 $this->createOpeningLot($product, $initialQtyBase, $initialUnitCost);
             }
 
@@ -189,7 +187,11 @@ class ProductService
     protected function normalizeInventoryMode(?string $mode): string
     {
         $mode = $mode ?: Product::INVENTORY_STANDARD;
-        if (!in_array($mode, [Product::INVENTORY_STANDARD, Product::INVENTORY_RECIPE], true)) {
+        if (! in_array($mode, [
+            Product::INVENTORY_STANDARD,
+            Product::INVENTORY_RECIPE,
+            Product::INVENTORY_NONE,
+        ], true)) {
             throw new Exception('Modo de inventario inválido.');
         }
 
@@ -253,6 +255,12 @@ class ProductService
             if ($ingredient->usesRecipeInventory()) {
                 throw new Exception(
                     "{$ingredient->name} también es un producto con receta. Use solo ingredientes con stock propio."
+                );
+            }
+
+            if (! $ingredient->usesOwnStockInventory()) {
+                throw new Exception(
+                    "{$ingredient->name} no controla inventario. Use solo ingredientes con stock propio."
                 );
             }
 
