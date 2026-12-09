@@ -221,8 +221,12 @@ class PrintJobService
             }
         }
 
+        $brand = app(EscPosLogoService::class)->brandForPlaceId((int) $table->place_id);
+
         return [
             'title' => 'PRECUENTA',
+            'company_name' => $brand['company_name'],
+            'logo_raster_base64' => $brand['logo_raster_base64'],
             'table_label' => $tableLabel,
             'zone_name' => $table->diningZone?->name,
             'waiter_name' => $order->waiter?->name,
@@ -262,9 +266,12 @@ class PrintJobService
             : null;
 
         $customerDoc = $sale->customer?->document_number;
+        $brand = app(EscPosLogoService::class)->brandForPlaceId((int) $sale->place_id);
 
         return [
             'title' => $title,
+            'company_name' => $brand['company_name'],
+            'logo_raster_base64' => $brand['logo_raster_base64'],
             'document_type' => $docType,
             'sale_id' => $sale->id,
             'document_number' => $sale->fe_number
