@@ -213,6 +213,7 @@ class TableOrderController extends Controller
                 'customer_id' => 'nullable|integer|exists:customers,id',
                 'station_id' => 'nullable|integer|exists:stations,id',
                 'document_type' => ['nullable', Rule::in(Sale::DOCUMENT_TYPES)],
+                'print_invoice' => 'sometimes|boolean',
             ]);
 
             $result = $this->service->checkout((int) $diningTableId, $request->user(), $data);
@@ -226,12 +227,20 @@ class TableOrderController extends Controller
                     $message = 'Mesa facturada y liberada, pero falló la factura electrónica';
                 }
             }
+            if (! empty($result['print_warning'])) {
+                $message .= '. '.$result['print_warning'];
+            } elseif (! empty($result['print_job'])) {
+                $message .= '. Ticket enviado a impresora';
+            }
 
             return response()->json([
                 'message' => $message,
                 'data' => $result['order'],
                 'sale' => $sale,
                 'table' => $result['table'],
+                'print_job' => $result['print_job'] ?? null,
+                'print_warning' => $result['print_warning'] ?? null,
+                'print_invoice' => $result['print_invoice'] ?? false,
             ], 201);
         } catch (Exception $e) {
             return response()->json(['error' => 'Error al facturar la mesa', 'message' => $e->getMessage()], 400);

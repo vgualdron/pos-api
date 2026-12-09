@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DiningTable;
 use App\Models\Place;
 use App\Models\PrintJob;
+use App\Models\Sale;
 use App\Models\TableOrder;
 use Carbon\Carbon;
 use Exception;
@@ -44,11 +45,11 @@ class PrintJobService
             throw new Exception('No hay productos en la comanda para imprimir precuenta.');
         }
 
-        $printerIp = trim((string) ($table->diningZone?->invoice_printer_ip ?? ''));
+        $printerIp = trim((string) ($table->diningZone?->prebill_printer_ip ?? ''));
         if ($printerIp === '') {
             return [
                 'job' => null,
-                'warning' => 'Mesa en Cuenta, pero la zona no tiene IP de impresora (invoice_printer_ip).',
+                'warning' => 'Mesa en Cuenta, pero la zona no tiene IP de impresora de precuenta.',
                 'table' => $table->fresh('diningZone'),
                 'order' => $order,
             ];
@@ -62,6 +63,35 @@ class PrintJobService
             'warning' => null,
             'table' => $table->fresh('diningZone'),
             'order' => $order,
+        ];
+    }
+
+    /**
+     * Enqueue an invoice / sale ticket for the table zone invoice printer.
+     *
+     * @return array{job: ?PrintJob, warning: ?string}
+     */
+    public function enqueueInvoiceForSale(Sale $sale, ?DiningTable $table = null): array
+    {
+        $sale->loadMissing(['lines.product', 'lines.presentation', 'payments', 'customer', 'waiter']);
+        if ($table) {
+            $table->loadMissing('diningZone');
+        }
+
+        $printerIp = trim((string) ($table?->diningZone?->invoice_printer_ip ?? ''));
+        if ($printerIp === '') {
+            return [
+                'job' => null,
+                'warning' => 'Venta guardada, pero la zona no tiene IP de impresora de factura.',
+            ];
+        }
+
+        $payload = $this->buildInvoicePayload($sale, $table);
+        $job = $this->enqueue((int) $sale->place_id, PrintJob::TYPE_INVOICE, $printerIp, $payload);
+
+        return [
+            'job' => $job,
+            'warning' => null,
         ];
     }
 
@@ -192,6 +222,56 @@ class PrintJobService
             'tax_total' => (float) $order->tax_total,
             'total' => (float) $order->total,
             'footnote' => 'Documento no fiscal. Solicite factura al pagar.',
+        ];
+    }
+
+    protected function buildInvoicePayload(Sale $sale, ?DiningTable $table = null): array
+    {
+        $lines = $sale->lines->map(fn ($line) => [
+            'qty' => (float) $line->qty,
+            'product_name' => (string) ($line->product?->name ?: 'Producto'),
+            'presentation_name' => $line->presentation?->name,
+            'unit_price' => (float) $line->unit_price,
+            'line_total' => (float) ($line->line_total ?? 0),
+            'notes' => null,
+        ])->values()->all();
+
+        $payments = $sale->payments->map(fn ($payment) => [
+            'payment_method' => (string) $payment->payment_method,
+            'amount' => (float) $payment->amount,
+        ])->values()->all();
+
+        $docType = (string) ($sale->document_type ?? 'pos_ticket');
+        $title = $docType === Sale::DOCUMENT_ELECTRONIC_INVOICE ? 'FACTURA' : 'TICKET';
+        $tableLabel = $table
+            ? trim((string) ($table->name ?: $table->code ?: 'Mesa'))
+            : null;
+
+        $customerDoc = $sale->customer?->document_number;
+
+        return [
+            'title' => $title,
+            'document_type' => $docType,
+            'sale_id' => $sale->id,
+            'document_number' => $sale->fe_number
+                ?: ($sale->pos_number ?: ('#'.$sale->id)),
+            'table_label' => $tableLabel,
+            'zone_name' => $table?->diningZone?->name,
+            'waiter_name' => $sale->waiter?->name,
+            'customer_name' => $sale->customer?->name,
+            'customer_document' => $customerDoc,
+            'printed_at' => Carbon::now()->toIso8601String(),
+            'sold_at' => optional($sale->sold_at ?? $sale->created_at)->toIso8601String(),
+            'lines' => $lines,
+            'subtotal' => (float) $sale->subtotal,
+            'discount_amount' => (float) ($sale->discount_amount ?? 0),
+            'tax_total' => (float) $sale->tax_total,
+            'tip_amount' => (float) ($sale->tip_amount ?? 0),
+            'total' => (float) $sale->total,
+            'payments' => $payments,
+            'footnote' => $docType === Sale::DOCUMENT_ELECTRONIC_INVOICE
+                ? 'Factura electrónica'
+                : 'Documento equivalente POS',
         ];
     }
 }

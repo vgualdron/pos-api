@@ -17,6 +17,8 @@ class PrintJob extends Model
 
     public const TYPE_PREBILL = 'prebill';
 
+    public const TYPE_INVOICE = 'invoice';
+
     public const TYPE_KITCHEN = 'kitchen';
 
     protected $fillable = [

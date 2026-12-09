@@ -254,6 +254,7 @@ class TableOrderService
                 'batches' => $batches,
                 'send_batch_id' => $sendBatchId,
                 'invoice_printer_ip' => $table->diningZone?->invoice_printer_ip,
+                'prebill_printer_ip' => $table->diningZone?->prebill_printer_ip,
                 'print_jobs' => $printJobs->values(),
                 'mode' => $mode,
                 'ticket_kind' => $ticketKind,
@@ -451,6 +452,15 @@ class TableOrderService
 
         $sale = app(SaleService::class)->create($user, $salePayload);
 
+        $printInvoice = (bool) ($data['print_invoice'] ?? true);
+        $printJob = null;
+        $printWarning = null;
+        if ($printInvoice) {
+            $printResult = app(PrintJobService::class)->enqueueInvoiceForSale($sale, $table);
+            $printJob = $printResult['job'] ?? null;
+            $printWarning = $printResult['warning'] ?? null;
+        }
+
         $closed = DB::transaction(function () use ($order, $sale, $table) {
             $freshOrder = TableOrder::query()
                 ->where('id', $order->id)
@@ -490,6 +500,9 @@ class TableOrderService
             'sale' => $sale,
             'order' => $closed['order'],
             'table' => $closed['table'],
+            'print_job' => $printJob,
+            'print_warning' => $printWarning,
+            'print_invoice' => $printInvoice,
         ];
     }
 
