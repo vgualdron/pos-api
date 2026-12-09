@@ -212,7 +212,7 @@ class PrintJobService
         $total = (float) $order->total;
         $tipSuggestions = [];
         if ($includeTip && $total > 0) {
-            foreach ([10, 15] as $percent) {
+            foreach ([10] as $percent) {
                 $tipSuggestions[] = [
                     'percent' => $percent,
                     'amount' => round($total * ($percent / 100), 0),
