@@ -16,12 +16,38 @@ class EscPosLogoService
     private const MAX_WIDTH_DOTS = 384;
 
     /**
-     * @return array{company_name: ?string, logo_raster_base64: ?string}
+     * @return array{
+     *   company_name: ?string,
+     *   company_document_type: ?string,
+     *   company_document_number: ?string,
+     *   company_address: ?string,
+     *   company_phone: ?string,
+     *   company_email: ?string,
+     *   place_name: ?string,
+     *   place_address: ?string,
+     *   place_phone: ?string,
+     *   place_email: ?string,
+     *   logo_raster_base64: ?string
+     * }
      */
     public function brandForPlaceId(?int $placeId): array
     {
+        $empty = [
+            'company_name' => null,
+            'company_document_type' => null,
+            'company_document_number' => null,
+            'company_address' => null,
+            'company_phone' => null,
+            'company_email' => null,
+            'place_name' => null,
+            'place_address' => null,
+            'place_phone' => null,
+            'place_email' => null,
+            'logo_raster_base64' => null,
+        ];
+
         if (! $placeId) {
-            return ['company_name' => null, 'logo_raster_base64' => null];
+            return $empty;
         }
 
         $place = Place::query()->with('company')->find($placeId);
@@ -29,6 +55,15 @@ class EscPosLogoService
 
         return [
             'company_name' => $company?->name,
+            'company_document_type' => $company?->document_type,
+            'company_document_number' => $company?->document_number,
+            'company_address' => $company?->address,
+            'company_phone' => $company?->phone,
+            'company_email' => $company?->email,
+            'place_name' => $place?->name,
+            'place_address' => $place?->address,
+            'place_phone' => $place?->phone,
+            'place_email' => $place?->email,
             'logo_raster_base64' => $company ? $this->rasterBase64ForCompany($company) : null,
         ];
     }

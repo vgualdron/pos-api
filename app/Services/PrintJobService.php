@@ -223,10 +223,8 @@ class PrintJobService
 
         $brand = app(EscPosLogoService::class)->brandForPlaceId((int) $table->place_id);
 
-        return [
+        return array_merge($brand, [
             'title' => 'PRECUENTA',
-            'company_name' => $brand['company_name'],
-            'logo_raster_base64' => $brand['logo_raster_base64'],
             'table_label' => $tableLabel,
             'zone_name' => $table->diningZone?->name,
             'waiter_name' => $order->waiter?->name,
@@ -240,7 +238,7 @@ class PrintJobService
             'include_tip' => $includeTip,
             'tip_suggestions' => $tipSuggestions,
             'footnote' => 'Documento no fiscal. Solicite factura al pagar.',
-        ];
+        ]);
     }
 
     protected function buildInvoicePayload(Sale $sale, ?DiningTable $table = null): array
@@ -268,10 +266,8 @@ class PrintJobService
         $customerDoc = $sale->customer?->document_number;
         $brand = app(EscPosLogoService::class)->brandForPlaceId((int) $sale->place_id);
 
-        return [
+        return array_merge($brand, [
             'title' => $title,
-            'company_name' => $brand['company_name'],
-            'logo_raster_base64' => $brand['logo_raster_base64'],
             'document_type' => $docType,
             'sale_id' => $sale->id,
             'document_number' => $sale->fe_number
@@ -296,6 +292,6 @@ class PrintJobService
             'footnote' => $docType === Sale::DOCUMENT_ELECTRONIC_INVOICE
                 ? 'Factura electrónica'
                 : 'Documento equivalente POS',
-        ];
+        ]);
     }
 }
