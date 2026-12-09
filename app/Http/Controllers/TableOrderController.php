@@ -126,21 +126,62 @@ class TableOrderController extends Controller
         try {
             $table = DiningTable::findOrFail((int) $diningTableId);
             RequestActor::assertPlace($request, (int) $table->place_id, 'dining-tables.allPlaces');
+            $data = $request->validate([
+                'resend' => 'sometimes|boolean',
+            ]);
+            $resend = (bool) ($data['resend'] ?? false);
             $result = $this->service->sendPending(
                 (int) $diningTableId,
+                RequestActor::userId($request),
+                RequestActor::waiterId($request),
+                $resend
+            );
+
+            $message = ($result['mode'] ?? '') === 'resend'
+                ? 'Pedido reenviado a cocina'
+                : (($result['ticket_kind'] ?? '') === 'AGREGADO'
+                    ? 'Productos agregados enviados a cocina'
+                    : 'Pedido enviado a cocina');
+
+            return response()->json([
+                'message' => $message,
+                'data' => $result['order'],
+                'batches' => $result['batches'],
+                'send_batch_id' => $result['send_batch_id'],
+                'invoice_printer_ip' => $result['invoice_printer_ip'],
+                'mode' => $result['mode'] ?? 'send',
+                'ticket_kind' => $result['ticket_kind'] ?? null,
+            ]);
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Error al enviar pedido', 'message' => $e->getMessage()], 400);
+        }
+    }
+
+    public function move(Request $request, $diningTableId): JsonResponse
+    {
+        try {
+            $table = DiningTable::findOrFail((int) $diningTableId);
+            RequestActor::assertPlace($request, (int) $table->place_id, 'dining-tables.allPlaces');
+            $data = $request->validate([
+                'target_dining_table_id' => 'required|integer|exists:dining_tables,id',
+            ]);
+
+            $result = $this->service->moveToTable(
+                (int) $diningTableId,
+                (int) $data['target_dining_table_id'],
                 RequestActor::userId($request),
                 RequestActor::waiterId($request)
             );
 
             return response()->json([
-                'message' => 'Pedido enviado a cocina',
+                'message' => 'Pedido cambiado de mesa',
                 'data' => $result['order'],
+                'from_table' => $result['from_table'],
+                'to_table' => $result['to_table'],
                 'batches' => $result['batches'],
-                'send_batch_id' => $result['send_batch_id'],
-                'invoice_printer_ip' => $result['invoice_printer_ip'],
             ]);
         } catch (Exception $e) {
-            return response()->json(['error' => 'Error al enviar pedido', 'message' => $e->getMessage()], 400);
+            return response()->json(['error' => 'Error al cambiar de mesa', 'message' => $e->getMessage()], 400);
         }
     }
 

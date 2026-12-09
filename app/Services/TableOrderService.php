@@ -147,13 +147,17 @@ class TableOrderService
     }
 
     /**
-     * Mark pending lines as sent and return print batches grouped by kitchen station IP.
+     * Send pending lines to kitchen, or resend already-sent lines (reprint) without duplicating the order.
      *
-     * @return array{order: TableOrder, batches: array<int, array<string, mixed>>, invoice_printer_ip: ?string}
+     * @return array{order: TableOrder, batches: array<int, array<string, mixed>>, invoice_printer_ip: ?string, mode: string}
      */
-    public function sendPending(int $diningTableId, ?int $userId = null, ?int $waiterId = null): array
-    {
-        return DB::transaction(function () use ($diningTableId, $userId, $waiterId) {
+    public function sendPending(
+        int $diningTableId,
+        ?int $userId = null,
+        ?int $waiterId = null,
+        bool $resend = false
+    ): array {
+        return DB::transaction(function () use ($diningTableId, $userId, $waiterId, $resend) {
             $table = DiningTable::with('diningZone')->findOrFail($diningTableId);
             $order = $this->getOpenOrderForTable($diningTableId);
             if (! $order) {
@@ -161,43 +165,68 @@ class TableOrderService
             }
 
             $pending = $order->lines()->whereNull('sent_at')->orderBy('sort_order')->orderBy('id')->get();
-            if ($pending->isEmpty()) {
+            $hadPreviousSend = $order->last_sent_at !== null;
+            $mode = 'send';
+            $ticketKind = 'COMANDA';
+            $linesToPrint = $pending;
+
+            if ($pending->isNotEmpty()) {
+                $ticketKind = $hadPreviousSend ? 'AGREGADO' : 'COMANDA';
+                $batchId = (string) Str::uuid();
+                $now = Carbon::now();
+                foreach ($pending as $line) {
+                    $line->update([
+                        'sent_at' => $now,
+                        'send_batch_id' => $batchId,
+                    ]);
+                }
+                $orderUpdates = [
+                    'last_sent_at' => $now,
+                    'user_id' => $userId ?: $order->user_id,
+                ];
+                if ($waiterId) {
+                    $orderUpdates['waiter_id'] = $waiterId;
+                }
+                $order->update($orderUpdates);
+                $this->syncTableServiceState($table, $userId, true, $waiterId);
+                $sendBatchId = $batchId;
+                $sentAt = $now;
+            } elseif ($resend) {
+                $linesToPrint = $order->lines()->whereNotNull('sent_at')->orderBy('sort_order')->orderBy('id')->get();
+                if ($linesToPrint->isEmpty()) {
+                    throw new Exception('No hay productos enviados para volver a imprimir.');
+                }
+                $mode = 'resend';
+                $ticketKind = 'REENVIO';
+                $sentAt = Carbon::now();
+                $sendBatchId = (string) Str::uuid();
+                $orderUpdates = ['last_sent_at' => $sentAt];
+                if ($userId) {
+                    $orderUpdates['user_id'] = $userId;
+                }
+                if ($waiterId) {
+                    $orderUpdates['waiter_id'] = $waiterId;
+                }
+                $order->update($orderUpdates);
+            } else {
                 throw new Exception('No hay productos pendientes por enviar.');
             }
 
-            $batchId = (string) Str::uuid();
-            $now = Carbon::now();
-            foreach ($pending as $line) {
-                $line->update([
-                    'sent_at' => $now,
-                    'send_batch_id' => $batchId,
-                ]);
-            }
-
-            $orderUpdates = [
-                'last_sent_at' => $now,
-                'user_id' => $userId ?: $order->user_id,
-            ];
-            if ($waiterId) {
-                $orderUpdates['waiter_id'] = $waiterId;
-            }
-            $order->update($orderUpdates);
-
-            $this->syncTableServiceState($table, $userId, true, $waiterId);
-
-            $stationIds = $pending->pluck('kitchen_station_id')->filter()->unique()->values();
+            $stationIds = $linesToPrint->pluck('kitchen_station_id')->filter()->unique()->values();
             $stations = Station::query()->whereIn('id', $stationIds)->get()->keyBy('id');
 
             $batches = [];
-            $grouped = $pending->groupBy(fn ($line) => $line->kitchen_station_id ?: 'none');
+            $grouped = $linesToPrint->groupBy(fn ($line) => $line->kitchen_station_id ?: 'none');
             foreach ($grouped as $key => $lines) {
                 $station = $key === 'none' ? null : $stations->get((int) $key);
                 $batches[] = [
                     'station_id' => $station?->id,
                     'station_name' => $station?->name ?: 'Sin estación',
                     'printer_ip' => $station?->printer_ip,
+                    'ticket_kind' => $ticketKind,
                     'lines' => $lines->values()->map(fn ($line) => [
                         'id' => $line->id,
+                        'action' => $ticketKind === 'AGREGADO' ? 'AGREGAR' : ($ticketKind === 'REENVIO' ? 'REENVIO' : 'PEDIDO'),
                         'product_name' => $line->product_name,
                         'presentation_name' => $line->presentation_name,
                         'qty' => (float) $line->qty,
@@ -212,19 +241,22 @@ class TableOrderService
                 (int) $table->place_id,
                 $batches,
                 [
+                    'ticket_kind' => $ticketKind,
                     'table_label' => $tableLabel,
                     'zone_name' => $table->diningZone?->name,
                     'waiter_name' => $fresh->waiter?->name,
-                    'sent_at' => $now->toIso8601String(),
+                    'sent_at' => $sentAt->toIso8601String(),
                 ]
             );
 
             return [
                 'order' => $fresh,
                 'batches' => $batches,
-                'send_batch_id' => $batchId,
+                'send_batch_id' => $sendBatchId,
                 'invoice_printer_ip' => $table->diningZone?->invoice_printer_ip,
                 'print_jobs' => $printJobs->values(),
+                'mode' => $mode,
+                'ticket_kind' => $ticketKind,
             ];
         });
     }
@@ -238,11 +270,16 @@ class TableOrderService
                 throw new Exception('La comanda no está abierta.');
             }
 
+            $wasSent = $line->sent_at !== null;
+            $oldQty = (float) $line->qty;
+            $qtyChanged = false;
+
             if (array_key_exists('qty', $data)) {
                 $qty = round((float) $data['qty'], 4);
                 if ($qty <= 0) {
                     throw new Exception('La cantidad debe ser mayor a 0.');
                 }
+                $qtyChanged = abs($qty - $oldQty) > 0.0001;
                 $line->qty = $qty;
                 $line->qty_base = round($qty * (float) $line->factor, 4);
             }
@@ -268,22 +305,60 @@ class TableOrderService
             }
 
             $this->recomputeTotals($order->fresh('lines'));
+            $fresh = $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
 
-            return $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
+            if ($wasSent && $qtyChanged) {
+                $line->loadMissing('kitchenStation');
+                $table = DiningTable::with('diningZone')->find($order->dining_table_id);
+                $tableLabel = trim((string) ($table?->name ?: $table?->code ?: 'Mesa'));
+                $station = $line->kitchenStation;
+                $batches = [[
+                    'station_id' => $station?->id,
+                    'station_name' => $station?->name ?: 'Sin estación',
+                    'printer_ip' => $station?->printer_ip,
+                    'ticket_kind' => 'CAMBIO',
+                    'lines' => [[
+                        'id' => $line->id,
+                        'action' => 'CAMBIO',
+                        'product_name' => $line->product_name,
+                        'presentation_name' => $line->presentation_name,
+                        'qty' => (float) $line->qty,
+                        'notes' => trim('Antes: '.$oldQty.' → Ahora: '.(float) $line->qty.($line->notes ? ' · '.$line->notes : '')),
+                    ]],
+                ]];
+                app(PrintJobService::class)->enqueueKitchenBatches((int) $order->place_id, $batches, [
+                    'ticket_kind' => 'CAMBIO',
+                    'table_label' => $tableLabel,
+                    'zone_name' => $table?->diningZone?->name,
+                    'waiter_name' => $fresh->waiter?->name,
+                    'sent_at' => Carbon::now()->toIso8601String(),
+                ]);
+            }
+
+            return $fresh;
         });
     }
 
     public function removeLine(int $lineId, ?int $userId = null, ?int $waiterId = null): TableOrder
     {
         return DB::transaction(function () use ($lineId, $userId, $waiterId) {
-            $line = TableOrderLine::with('order')->findOrFail($lineId);
+            $line = TableOrderLine::with(['order', 'kitchenStation'])->findOrFail($lineId);
             $order = $line->order;
             if (!$order || !$order->isOpen()) {
                 throw new Exception('La comanda no está abierta.');
             }
-            if ($line->sent_at) {
-                throw new Exception('No se puede quitar un producto ya enviado a cocina.');
-            }
+
+            $wasSent = $line->sent_at !== null;
+            $snapshot = [
+                'id' => $line->id,
+                'action' => 'QUITAR',
+                'product_name' => $line->product_name,
+                'presentation_name' => $line->presentation_name,
+                'qty' => (float) $line->qty,
+                'notes' => $line->notes,
+            ];
+            $station = $line->kitchenStation;
+            $placeId = (int) $order->place_id;
 
             $line->delete();
             $updates = [];
@@ -298,8 +373,28 @@ class TableOrderService
             }
 
             $this->recomputeTotals($order->fresh('lines'));
+            $fresh = $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
 
-            return $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
+            if ($wasSent) {
+                $table = DiningTable::with('diningZone')->find($order->dining_table_id);
+                $tableLabel = trim((string) ($table?->name ?: $table?->code ?: 'Mesa'));
+                $batches = [[
+                    'station_id' => $station?->id,
+                    'station_name' => $station?->name ?: 'Sin estación',
+                    'printer_ip' => $station?->printer_ip,
+                    'ticket_kind' => 'QUITAR',
+                    'lines' => [$snapshot],
+                ]];
+                app(PrintJobService::class)->enqueueKitchenBatches($placeId, $batches, [
+                    'ticket_kind' => 'QUITAR',
+                    'table_label' => $tableLabel,
+                    'zone_name' => $table?->diningZone?->name,
+                    'waiter_name' => $fresh->waiter?->name,
+                    'sent_at' => Carbon::now()->toIso8601String(),
+                ]);
+            }
+
+            return $fresh;
         });
     }
 
@@ -407,6 +502,127 @@ class TableOrderService
                 'status' => $status,
                 'closed_at' => Carbon::now(),
             ]);
+    }
+
+    /**
+     * Move an open order to another free table and print a CAMBIO MESA kitchen ticket.
+     *
+     * @return array{order: TableOrder, from_table: DiningTable, to_table: DiningTable, batches: array<int, array<string, mixed>>}
+     */
+    public function moveToTable(
+        int $fromDiningTableId,
+        int $toDiningTableId,
+        ?int $userId = null,
+        ?int $waiterId = null
+    ): array {
+        return DB::transaction(function () use ($fromDiningTableId, $toDiningTableId, $userId, $waiterId) {
+            if ($fromDiningTableId === $toDiningTableId) {
+                throw new Exception('La mesa destino debe ser distinta a la actual.');
+            }
+
+            $from = DiningTable::with('diningZone')->findOrFail($fromDiningTableId);
+            $to = DiningTable::with('diningZone')->findOrFail($toDiningTableId);
+
+            if ((int) $from->place_id !== (int) $to->place_id) {
+                throw new Exception('La mesa destino debe ser de la misma sede.');
+            }
+            if (($to->status ?? DiningTable::STATUS_ACTIVE) !== DiningTable::STATUS_ACTIVE) {
+                throw new Exception('La mesa destino no está activa.');
+            }
+
+            $order = $this->getOpenOrderForTable($fromDiningTableId);
+            if (! $order) {
+                throw new Exception('No hay comanda abierta en esta mesa.');
+            }
+
+            $targetOrder = $this->getOpenOrderForTable($toDiningTableId);
+            if ($targetOrder) {
+                throw new Exception('La mesa destino ya tiene una comanda abierta.');
+            }
+            if (($to->operational_status ?? DiningTable::OP_FREE) !== DiningTable::OP_FREE) {
+                throw new Exception('La mesa destino no está libre.');
+            }
+
+            $fromLabel = trim((string) ($from->name ?: $from->code ?: 'Mesa'));
+            $toLabel = trim((string) ($to->name ?: $to->code ?: 'Mesa'));
+            $sourceStatus = $from->operational_status ?? DiningTable::OP_OCCUPIED;
+            $occupiedAt = $from->occupied_at;
+            $orderTakenAt = $from->order_taken_at;
+
+            $orderUpdates = [
+                'dining_table_id' => $to->id,
+            ];
+            if ($userId) {
+                $orderUpdates['user_id'] = $userId;
+            }
+            if ($waiterId) {
+                $orderUpdates['waiter_id'] = $waiterId;
+            }
+            $order->update($orderUpdates);
+
+            $from->update([
+                'operational_status' => DiningTable::OP_FREE,
+                'occupied_at' => null,
+                'order_taken_at' => null,
+            ]);
+
+            $now = Carbon::now();
+            $to->update([
+                'operational_status' => in_array($sourceStatus, [DiningTable::OP_BILLING, DiningTable::OP_OCCUPIED], true)
+                    ? $sourceStatus
+                    : DiningTable::OP_OCCUPIED,
+                'occupied_at' => $occupiedAt ?: $now,
+                'order_taken_at' => $orderTakenAt,
+            ]);
+
+            $fresh = $order->fresh(['lines.kitchenStation', 'diningTable.diningZone', 'waiter']);
+            $linesToPrint = $fresh->lines;
+            $batches = [];
+
+            if ($linesToPrint->isNotEmpty()) {
+                $stationIds = $linesToPrint->pluck('kitchen_station_id')->filter()->unique()->values();
+                $stations = Station::query()->whereIn('id', $stationIds)->get()->keyBy('id');
+                $grouped = $linesToPrint->groupBy(fn ($line) => $line->kitchen_station_id ?: 'none');
+                foreach ($grouped as $key => $lines) {
+                    $station = $key === 'none' ? null : $stations->get((int) $key);
+                    $batches[] = [
+                        'station_id' => $station?->id,
+                        'station_name' => $station?->name ?: 'Sin estación',
+                        'printer_ip' => $station?->printer_ip,
+                        'ticket_kind' => 'CAMBIO MESA',
+                        'lines' => $lines->values()->map(fn ($line) => [
+                            'id' => $line->id,
+                            'action' => 'CAMBIO MESA',
+                            'product_name' => $line->product_name,
+                            'presentation_name' => $line->presentation_name,
+                            'qty' => (float) $line->qty,
+                            'notes' => $line->notes,
+                        ])->all(),
+                    ];
+                }
+
+                app(PrintJobService::class)->enqueueKitchenBatches(
+                    (int) $to->place_id,
+                    $batches,
+                    [
+                        'ticket_kind' => 'CAMBIO MESA',
+                        'table_label' => $toLabel,
+                        'from_table_label' => $fromLabel,
+                        'to_table_label' => $toLabel,
+                        'zone_name' => $to->diningZone?->name,
+                        'waiter_name' => $fresh->waiter?->name,
+                        'sent_at' => $now->toIso8601String(),
+                    ]
+                );
+            }
+
+            return [
+                'order' => $fresh,
+                'from_table' => $from->fresh('diningZone'),
+                'to_table' => $to->fresh('diningZone'),
+                'batches' => $batches,
+            ];
+        });
     }
 
     protected function recomputeTotals(TableOrder $order): void

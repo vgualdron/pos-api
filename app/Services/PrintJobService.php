@@ -74,8 +74,11 @@ class PrintJobService
                 continue;
             }
             $jobs->push($this->enqueue($placeId, PrintJob::TYPE_KITCHEN, $ip, [
+                'ticket_kind' => $meta['ticket_kind'] ?? ($batch['ticket_kind'] ?? 'COMANDA'),
                 'station_name' => $batch['station_name'] ?? 'Cocina',
                 'table_label' => $meta['table_label'] ?? null,
+                'from_table_label' => $meta['from_table_label'] ?? null,
+                'to_table_label' => $meta['to_table_label'] ?? null,
                 'zone_name' => $meta['zone_name'] ?? null,
                 'waiter_name' => $meta['waiter_name'] ?? null,
                 'lines' => $batch['lines'] ?? [],
