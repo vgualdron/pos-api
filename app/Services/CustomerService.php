@@ -129,8 +129,10 @@ class CustomerService
         $legalName = trim((string) ($data['legal_name'] ?? ''));
 
         if ($personType === DianCustomerCatalog::PERSON_NATURAL) {
-            if ($legalName === '') {
-                $legalName = trim(implode(' ', array_filter([$firstName, $firstLastName, $secondLastName])));
+            // Always rebuild from name parts so edits to first/last name persist in legal_name / display_name.
+            $fromParts = trim(implode(' ', array_filter([$firstName, $firstLastName, $secondLastName])));
+            if ($fromParts !== '') {
+                $legalName = $fromParts;
             }
             if ($legalName === '') {
                 throw new Exception('Indique el nombre del cliente.');
