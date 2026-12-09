@@ -54,6 +54,7 @@ class ProductCategoryController extends Controller
                 'sort_order' => 'nullable|integer|min:0|max:9999',
                 'status' => 'nullable|string|max:20',
                 'show_on_register' => 'nullable|boolean',
+                'kitchen_station_id' => 'nullable|integer|exists:stations,id',
             ]);
             PlaceScope::assert($request->user(), (int) $data['place_id'], 'product-categories.allPlaces', 'products.allPlaces');
             $record = $this->service->create($data);
@@ -74,6 +75,7 @@ class ProductCategoryController extends Controller
                 'sort_order' => 'nullable|integer|min:0|max:9999',
                 'status' => 'nullable|string|max:20',
                 'show_on_register' => 'nullable|boolean',
+                'kitchen_station_id' => 'nullable|integer|exists:stations,id',
             ]);
             $record = $this->service->update((int) $id, $data);
 

@@ -14,7 +14,10 @@ class ProductCategory extends Model
         'sort_order',
         'status',
         'show_on_register',
+        'kitchen_station_id',
     ];
+
+    protected $with = ['kitchenStation'];
 
     protected $casts = [
         'sort_order' => 'integer',
@@ -28,6 +31,11 @@ class ProductCategory extends Model
     public function place(): BelongsTo
     {
         return $this->belongsTo(Place::class);
+    }
+
+    public function kitchenStation(): BelongsTo
+    {
+        return $this->belongsTo(Station::class, 'kitchen_station_id');
     }
 
     public function products(): HasMany

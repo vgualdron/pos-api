@@ -55,8 +55,8 @@ class Station extends Model
         return $this->hasMany(User::class);
     }
 
-    public function kitchenProducts(): HasMany
+    public function kitchenCategories(): HasMany
     {
-        return $this->hasMany(Product::class, 'kitchen_station_id');
+        return $this->hasMany(ProductCategory::class, 'kitchen_station_id');
     }
 }

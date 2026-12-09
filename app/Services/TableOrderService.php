@@ -79,7 +79,7 @@ class TableOrderService
             $order = $this->openOrderForTable($diningTableId, $userId, $waiterId);
 
             $presentationId = (int) ($data['product_presentation_id'] ?? 0);
-            $presentation = ProductPresentation::with(['product.kitchenStation', 'tax'])->find($presentationId);
+            $presentation = ProductPresentation::with(['product.category.kitchenStation', 'tax'])->find($presentationId);
             if (!$presentation || (int) $presentation->product?->place_id !== (int) $table->place_id) {
                 throw new Exception('La presentación no pertenece a esta sede.');
             }
@@ -112,8 +112,8 @@ class TableOrderService
             $factor = max(0.0001, (float) ($presentation->factor ?: 1));
             $maxSort = (int) $order->lines()->max('sort_order');
 
-            $kitchenStationId = $presentation->product?->kitchen_station_id
-                ? (int) $presentation->product->kitchen_station_id
+            $kitchenStationId = $presentation->product?->category?->kitchen_station_id
+                ? (int) $presentation->product->category->kitchen_station_id
                 : null;
 
             TableOrderLine::create([
