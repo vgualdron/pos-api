@@ -174,6 +174,20 @@ class PrintJobService
         return $job->fresh();
     }
 
+    /**
+     * Delete finished print jobs older than N days (keeps pending/printing).
+     */
+    public function pruneOlderThanDays(int $days = 7): int
+    {
+        $days = max(1, $days);
+        $cutoff = Carbon::now()->subDays($days);
+
+        return PrintJob::query()
+            ->whereIn('status', [PrintJob::STATUS_PRINTED, PrintJob::STATUS_FAILED])
+            ->where('created_at', '<', $cutoff)
+            ->delete();
+    }
+
     public function ensurePlaceToken(Place $place, bool $rotate = false): string
     {
         if (! $rotate && ! empty($place->print_agent_token)) {

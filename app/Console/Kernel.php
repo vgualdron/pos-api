@@ -12,7 +12,7 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        //
+        $schedule->command('print-jobs:prune --days=7')->dailyAt('03:15');
     }
 
     /**
