@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\DiningTable;
+use App\Models\DiningZone;
 use App\Models\Place;
 use App\Models\PrintJob;
+use App\Models\RegisterSession;
 use App\Models\Sale;
 use App\Models\TableOrder;
 use Carbon\Carbon;
@@ -88,6 +90,45 @@ class PrintJobService
 
         $payload = $this->buildInvoicePayload($sale, $table);
         $job = $this->enqueue((int) $sale->place_id, PrintJob::TYPE_INVOICE, $printerIp, $payload);
+
+        return [
+            'job' => $job,
+            'warning' => null,
+        ];
+    }
+
+    /**
+     * @return array{job: ?PrintJob, warning: ?string}
+     */
+    public function enqueueRegisterClose(RegisterSession $session, array $summary): array
+    {
+        $session->loadMissing(['station', 'user', 'place']);
+        $printerIp = trim((string) ($session->station?->printer_ip ?? ''));
+
+        if ($printerIp === '') {
+            $zoneIp = DiningZone::query()
+                ->where('place_id', $session->place_id)
+                ->whereNotNull('invoice_printer_ip')
+                ->where('invoice_printer_ip', '!=', '')
+                ->orderBy('sort_order')
+                ->value('invoice_printer_ip');
+            $printerIp = trim((string) ($zoneIp ?? ''));
+        }
+
+        if ($printerIp === '') {
+            return [
+                'job' => null,
+                'warning' => 'Caja cerrada, pero no hay IP de impresora en la caja ni en zonas (factura).',
+            ];
+        }
+
+        $payload = $this->buildRegisterClosePayload($session, $summary);
+        $job = $this->enqueue(
+            (int) $session->place_id,
+            PrintJob::TYPE_REGISTER_CLOSE,
+            $printerIp,
+            $payload
+        );
 
         return [
             'job' => $job,
@@ -336,6 +377,38 @@ class PrintJobService
             'footnote' => $docType === Sale::DOCUMENT_ELECTRONIC_INVOICE
                 ? 'Factura electrónica'
                 : 'Documento equivalente POS',
+        ]);
+    }
+
+    protected function buildRegisterClosePayload(RegisterSession $session, array $summary): array
+    {
+        $brand = app(EscPosLogoService::class)->brandForPlaceId((int) $session->place_id);
+
+        return array_merge($brand, [
+            'title' => 'CIERRE DE CAJA',
+            'session_id' => $session->id,
+            'station_name' => $summary['station_name'] ?? $session->station?->name,
+            'cashier_name' => $summary['cashier_name'] ?? $session->user?->name,
+            'opened_at' => $summary['opened_at'] ?? optional($session->opened_at)->toIso8601String(),
+            'closed_at' => $summary['closed_at'] ?? optional($session->closed_at)->toIso8601String(),
+            'printed_at' => Carbon::now()->toIso8601String(),
+            'opening_cash' => (float) ($summary['opening_cash'] ?? $session->opening_cash ?? 0),
+            'cash_sales_total' => (float) ($summary['cash_sales_total'] ?? 0),
+            'card_sales_total' => (float) ($summary['card_sales_total'] ?? 0),
+            'transfer_sales_total' => (float) ($summary['transfer_sales_total'] ?? 0),
+            'sales_count' => (int) ($summary['sales_count'] ?? 0),
+            'sales_total' => (float) ($summary['sales_total'] ?? 0),
+            'discount_total' => (float) ($summary['discount_total'] ?? 0),
+            'tax_total' => (float) ($summary['tax_total'] ?? 0),
+            'refunds_total' => (float) ($summary['refunds_total'] ?? 0),
+            'cancelled_count' => (int) ($summary['cancelled_count'] ?? 0),
+            'tips_total' => (float) ($summary['tips_total'] ?? 0),
+            'expected_cash' => (float) ($summary['expected_cash'] ?? $session->expected_cash ?? 0),
+            'closing_cash' => (float) ($summary['closing_cash'] ?? $session->closing_cash ?? 0),
+            'difference_cash' => (float) ($summary['difference_cash'] ?? $session->difference_cash ?? 0),
+            'notes' => $summary['notes'] ?? $session->notes,
+            'sales' => $summary['sales'] ?? [],
+            'footnote' => 'Arqueo de turno · no fiscal',
         ]);
     }
 }

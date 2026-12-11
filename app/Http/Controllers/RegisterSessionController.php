@@ -83,10 +83,35 @@ class RegisterSessionController extends Controller
                 'closing_cash' => 'required|numeric|min:0',
                 'notes' => 'nullable|string|max:255',
                 'station_id' => 'nullable|integer|exists:stations,id',
+                'print_ticket' => 'nullable|boolean',
             ]);
-            $session = $this->service->close($request->user(), $data);
+            $printTicket = array_key_exists('print_ticket', $data)
+                ? (bool) $data['print_ticket']
+                : true;
 
-            return response()->json(['message' => 'Caja cerrada', 'data' => $session]);
+            $result = $printTicket
+                ? $this->service->closeWithTicket($request->user(), $data)
+                : [
+                    'session' => $this->service->close($request->user(), $data),
+                    'summary' => null,
+                    'print_job' => null,
+                    'print_warning' => null,
+                ];
+
+            $message = 'Caja cerrada';
+            if (! empty($result['print_warning'])) {
+                $message .= '. '.$result['print_warning'];
+            } elseif (! empty($result['print_job'])) {
+                $message .= '. Ticket de cierre enviado a imprimir';
+            }
+
+            return response()->json([
+                'message' => $message,
+                'data' => $result['session'],
+                'summary' => $result['summary'],
+                'print_job' => $result['print_job'],
+                'print_warning' => $result['print_warning'],
+            ]);
         } catch (Exception $e) {
             return response()->json(['error' => 'Error al cerrar caja', 'message' => $e->getMessage()], 400);
         }

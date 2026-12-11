@@ -21,6 +21,8 @@ class PrintJob extends Model
 
     public const TYPE_KITCHEN = 'kitchen';
 
+    public const TYPE_REGISTER_CLOSE = 'register_close';
+
     protected $fillable = [
         'place_id',
         'type',

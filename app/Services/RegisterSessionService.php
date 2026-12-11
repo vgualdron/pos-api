@@ -11,6 +11,29 @@ use Illuminate\Support\Facades\DB;
 
 class RegisterSessionService
 {
+    /**
+     * @return array{session: RegisterSession, summary: array, print_job: mixed, print_warning: ?string}
+     */
+    public function closeWithTicket($user, array $data): array
+    {
+        $closed = $this->close($user, $data);
+        $closed->loadMissing(['station', 'user', 'place']);
+        $summary = $this->buildSummary($closed, true);
+        $summary['closing_cash'] = round((float) $closed->closing_cash, 2);
+        $summary['difference_cash'] = round((float) $closed->difference_cash, 2);
+        $summary['notes'] = $closed->notes;
+        $summary['closed_at'] = optional($closed->closed_at)->toIso8601String();
+
+        $print = app(PrintJobService::class)->enqueueRegisterClose($closed, $summary);
+
+        return [
+            'session' => $closed,
+            'summary' => $summary,
+            'print_job' => $print['job'] ?? null,
+            'print_warning' => $print['warning'] ?? null,
+        ];
+    }
+
     public function historyForPlace(int $placeId, ?string $dateFrom = null, ?string $dateTo = null)
     {
         $from = $dateFrom
@@ -116,22 +139,32 @@ class RegisterSessionService
                 'status' => RegisterSession::STATUS_CLOSED,
             ]);
 
-            return $open->fresh();
+            return $open->fresh(['station', 'user', 'place']);
         });
     }
 
-    protected function buildSummary(RegisterSession $session): array
+    protected function buildSummary(RegisterSession $session, bool $detailed = false): array
     {
+        $session->loadMissing(['station', 'user']);
+
         $sales = Sale::with('payments')
             ->where('register_session_id', $session->id)
             ->whereIn('status', [Sale::STATUS_COMPLETED, Sale::STATUS_PARTIALLY_RETURNED])
+            ->orderBy('id')
             ->get();
 
         $cash = 0.0;
         $card = 0.0;
         $transfer = 0.0;
+        $discountTotal = 0.0;
+        $taxTotal = 0.0;
+        $salesGross = 0.0;
 
         foreach ($sales as $sale) {
+            $discountTotal += (float) ($sale->discount_amount ?? 0);
+            $taxTotal += (float) ($sale->tax_total ?? 0);
+            $salesGross += (float) ($sale->total ?? 0);
+
             $payments = $sale->payments;
             if ($payments && $payments->count() > 0) {
                 foreach ($payments as $payment) {
@@ -165,8 +198,10 @@ class RegisterSessionService
             })
             ->get();
 
+        $refundsTotal = 0.0;
         foreach ($refundPayments as $payment) {
             $amount = (float) $payment->amount;
+            $refundsTotal += $amount;
             if ($payment->payment_method === Sale::PAYMENT_CARD) {
                 $card -= $amount;
             } elseif ($payment->payment_method === Sale::PAYMENT_TRANSFER) {
@@ -176,21 +211,56 @@ class RegisterSessionService
             }
         }
 
+        $cancelledCount = Sale::query()
+            ->where('register_session_id', $session->id)
+            ->where('status', Sale::STATUS_CANCELLED)
+            ->count();
+
         $tipsTotal = round((float) $sales->sum(fn (Sale $sale) => (float) ($sale->tip_amount ?? 0)), 2);
 
         $opening = (float) $session->opening_cash;
         $expected = round($opening + $cash, 2);
 
-        return [
+        $payload = [
             'session' => $session,
+            'session_id' => $session->id,
+            'station_name' => $session->station?->name,
+            'cashier_name' => $session->user?->name,
+            'opened_at' => optional($session->opened_at)->toIso8601String(),
             'opening_cash' => round($opening, 2),
             'cash_sales_total' => round($cash, 2),
             'card_sales_total' => round($card, 2),
             'transfer_sales_total' => round($transfer, 2),
             'sales_count' => $sales->count(),
             'sales_total' => round($cash + $card + $transfer, 2),
+            'sales_gross_total' => round($salesGross, 2),
+            'discount_total' => round($discountTotal, 2),
+            'tax_total' => round($taxTotal, 2),
+            'refunds_total' => round($refundsTotal, 2),
+            'cancelled_count' => $cancelledCount,
             'tips_total' => $tipsTotal,
             'expected_cash' => $expected,
         ];
+
+        if ($detailed) {
+            $payload['sales'] = $sales->map(function (Sale $sale) {
+                $method = $sale->payment_method;
+                if ($sale->payments && $sale->payments->count() > 0) {
+                    $methods = $sale->payments->pluck('payment_method')->unique()->values()->all();
+                    $method = count($methods) === 1 ? $methods[0] : 'mixto';
+                }
+
+                return [
+                    'id' => $sale->id,
+                    'document' => $sale->fe_number ?: ($sale->pos_number ?: ('#'.$sale->id)),
+                    'total' => round((float) $sale->total, 2),
+                    'tip_amount' => round((float) ($sale->tip_amount ?? 0), 2),
+                    'payment_method' => $method,
+                    'sold_at' => optional($sale->sold_at ?? $sale->created_at)->toIso8601String(),
+                ];
+            })->values()->all();
+        }
+
+        return $payload;
     }
 }

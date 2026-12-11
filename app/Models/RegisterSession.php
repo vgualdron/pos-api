@@ -44,6 +44,11 @@ class RegisterSession extends Model
         'sales_count' => 'integer',
     ];
 
+    public function place(): BelongsTo
+    {
+        return $this->belongsTo(Place::class);
+    }
+
     public function station(): BelongsTo
     {
         return $this->belongsTo(Station::class);
