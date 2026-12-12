@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Models\RegisterSession;
 use App\Models\Sale;
+use App\Models\User;
+use App\Support\PlaceScope;
 use App\Support\PosStation;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -18,11 +21,7 @@ class RegisterSessionService
     {
         $closed = $this->close($user, $data);
         $closed->loadMissing(['station', 'user', 'place']);
-        $summary = $this->buildSummary($closed, true);
-        $summary['closing_cash'] = round((float) $closed->closing_cash, 2);
-        $summary['difference_cash'] = round((float) $closed->difference_cash, 2);
-        $summary['notes'] = $closed->notes;
-        $summary['closed_at'] = optional($closed->closed_at)->toIso8601String();
+        $summary = $this->detailedSummaryForSession($closed);
 
         $print = app(PrintJobService::class)->enqueueRegisterClose($closed, $summary);
 
@@ -32,6 +31,77 @@ class RegisterSessionService
             'print_job' => $print['job'] ?? null,
             'print_warning' => $print['warning'] ?? null,
         ];
+    }
+
+    /**
+     * @return array{session: RegisterSession, summary: array, print_job: mixed, print_warning: ?string}
+     */
+    public function reprintTicket(User $user, int $sessionId): array
+    {
+        $session = $this->findScoped($user, $sessionId);
+        $summary = $this->detailedSummaryForSession($session);
+        $print = app(PrintJobService::class)->enqueueRegisterClose($session, $summary);
+
+        return [
+            'session' => $session,
+            'summary' => $summary,
+            'print_job' => $print['job'] ?? null,
+            'print_warning' => $print['warning'] ?? null,
+        ];
+    }
+
+    public function downloadPdf(User $user, int $sessionId)
+    {
+        $session = $this->findScoped($user, $sessionId);
+        $summary = $this->detailedSummaryForSession($session);
+        $session->loadMissing(['place.company']);
+
+        $pdf = Pdf::loadView('pdf.register_close', [
+            'session' => $session,
+            'summary' => $summary,
+            'place' => $session->place,
+            'company' => $session->place?->company,
+        ])->setPaper('letter');
+
+        $fileName = 'cierre-caja-'.$session->id.'.pdf';
+
+        return $pdf->download($fileName);
+    }
+
+    public function findScoped(User $user, int $sessionId): RegisterSession
+    {
+        $session = RegisterSession::with(['station', 'user', 'place'])->find($sessionId);
+        if (! $session) {
+            throw new Exception('Sesión de caja no encontrada.');
+        }
+
+        PlaceScope::assert(
+            $user,
+            (int) $session->place_id,
+            'register-sessions.allPlaces',
+            'sales.allPlaces'
+        );
+
+        return $session;
+    }
+
+    public function detailedSummaryForSession(RegisterSession $session): array
+    {
+        $session->loadMissing(['station', 'user', 'place']);
+        $summary = $this->buildSummary($session, true);
+        $summary['notes'] = $session->notes;
+        $summary['closed_at'] = optional($session->closed_at)->toIso8601String();
+        $summary['title'] = $session->status === RegisterSession::STATUS_CLOSED
+            ? 'CIERRE DE CAJA'
+            : 'ARQUEO DE CAJA';
+
+        if ($session->status === RegisterSession::STATUS_CLOSED) {
+            $summary['closing_cash'] = round((float) ($session->closing_cash ?? 0), 2);
+            $summary['difference_cash'] = round((float) ($session->difference_cash ?? 0), 2);
+            $summary['expected_cash'] = round((float) ($session->expected_cash ?? $summary['expected_cash']), 2);
+        }
+
+        return $summary;
     }
 
     public function historyForPlace(int $placeId, ?string $dateFrom = null, ?string $dateTo = null)
@@ -147,7 +217,7 @@ class RegisterSessionService
     {
         $session->loadMissing(['station', 'user']);
 
-        $sales = Sale::with('payments')
+        $sales = Sale::with(['payments', 'lines.product', 'lines.presentation'])
             ->where('register_session_id', $session->id)
             ->whereIn('status', [Sale::STATUS_COMPLETED, Sale::STATUS_PARTIALLY_RETURNED])
             ->orderBy('id')
@@ -243,12 +313,59 @@ class RegisterSessionService
         ];
 
         if ($detailed) {
-            $payload['sales'] = $sales->map(function (Sale $sale) {
+            $productsMap = [];
+
+            $payload['sales'] = $sales->map(function (Sale $sale) use (&$productsMap) {
                 $method = $sale->payment_method;
                 if ($sale->payments && $sale->payments->count() > 0) {
                     $methods = $sale->payments->pluck('payment_method')->unique()->values()->all();
                     $method = count($methods) === 1 ? $methods[0] : 'mixto';
                 }
+
+                $lines = $sale->lines->map(function ($line) use (&$productsMap) {
+                    $qtyOrdered = (float) ($line->qty ?? 0);
+                    $qtySold = max(0, $qtyOrdered - (float) ($line->qty_returned ?? 0));
+                    if ($qtySold <= 0) {
+                        return null;
+                    }
+
+                    $name = HalfAndHalfService::displayName(
+                        $line->half_mode,
+                        $line->half_a_name,
+                        $line->half_b_name,
+                        $line->product?->name
+                    );
+                    $presentation = HalfAndHalfService::isHalfHalf($line->half_mode)
+                        ? null
+                        : ($line->presentation?->name ?: null);
+                    $ratio = $qtyOrdered > 0 ? ($qtySold / $qtyOrdered) : 0;
+                    $lineTotal = round((float) ($line->line_total ?? 0) * $ratio, 2);
+
+                    $key = implode('|', [
+                        (string) ($line->product_id ?? 0),
+                        (string) ($line->product_presentation_id ?? 0),
+                        (string) ($line->half_mode ?? ''),
+                        $name,
+                        (string) ($presentation ?? ''),
+                    ]);
+                    if (! isset($productsMap[$key])) {
+                        $productsMap[$key] = [
+                            'product_name' => $name,
+                            'presentation_name' => $presentation,
+                            'qty' => 0.0,
+                            'total' => 0.0,
+                        ];
+                    }
+                    $productsMap[$key]['qty'] = round($productsMap[$key]['qty'] + $qtySold, 4);
+                    $productsMap[$key]['total'] = round($productsMap[$key]['total'] + $lineTotal, 2);
+
+                    return [
+                        'qty' => round($qtySold, 4),
+                        'product_name' => $name,
+                        'presentation_name' => $presentation,
+                        'line_total' => $lineTotal,
+                    ];
+                })->filter()->values()->all();
 
                 return [
                     'id' => $sale->id,
@@ -257,8 +374,20 @@ class RegisterSessionService
                     'tip_amount' => round((float) ($sale->tip_amount ?? 0), 2),
                     'payment_method' => $method,
                     'sold_at' => optional($sale->sold_at ?? $sale->created_at)->toIso8601String(),
+                    'lines' => $lines,
                 ];
             })->values()->all();
+
+            $payload['products'] = collect($productsMap)
+                ->sortBy(fn ($row) => mb_strtolower((string) ($row['product_name'] ?? '')))
+                ->values()
+                ->map(fn ($row) => [
+                    'product_name' => $row['product_name'],
+                    'presentation_name' => $row['presentation_name'],
+                    'qty' => round((float) $row['qty'], 4),
+                    'total' => round((float) $row['total'], 2),
+                ])
+                ->all();
         }
 
         return $payload;

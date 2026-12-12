@@ -104,6 +104,8 @@ class PosPermissionsSeeder extends Seeder
             'product-categories.list',
             'customers.list',
             'customers.create',
+            'sales.create',
+            'sales.list',
         ]);
 
         $cocina = \App\Models\Role::updateOrCreate(

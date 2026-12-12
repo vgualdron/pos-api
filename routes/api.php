@@ -295,6 +295,8 @@ Route::group(['middleware' => ['auth:api'], 'prefix' => '/register-sessions'], f
     Route::get('place/{place}', [RegisterSessionController::class, 'byPlace']);
     Route::post('/open', [RegisterSessionController::class, 'open']);
     Route::post('/close', [RegisterSessionController::class, 'close']);
+    Route::post('{id}/print', [RegisterSessionController::class, 'printTicket']);
+    Route::get('{id}/pdf', [RegisterSessionController::class, 'pdf']);
 });
 Route::group(['middleware' => ['auth:api'], 'prefix' => '/reports'], function () {
     Route::get('/', [ReportController::class, 'list']);

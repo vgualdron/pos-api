@@ -117,6 +117,37 @@ class RegisterSessionController extends Controller
         }
     }
 
+    public function printTicket(Request $request, $id): JsonResponse
+    {
+        try {
+            $result = $this->service->reprintTicket($request->user(), (int) $id);
+
+            $message = 'Ticket de cierre enviado a imprimir';
+            if (! empty($result['print_warning'])) {
+                $message = $result['print_warning'];
+            }
+
+            return response()->json([
+                'message' => $message,
+                'data' => $result['session'],
+                'summary' => $result['summary'],
+                'print_job' => $result['print_job'],
+                'print_warning' => $result['print_warning'],
+            ]);
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Error al imprimir cierre', 'message' => $e->getMessage()], 400);
+        }
+    }
+
+    public function pdf(Request $request, $id)
+    {
+        try {
+            return $this->service->downloadPdf($request->user(), (int) $id);
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Error al generar PDF', 'message' => $e->getMessage()], 400);
+        }
+    }
+
     protected function optionalStationId(Request $request): ?int
     {
         $value = $request->query('station_id', $request->input('station_id'));

@@ -385,7 +385,7 @@ class PrintJobService
         $brand = app(EscPosLogoService::class)->brandForPlaceId((int) $session->place_id);
 
         return array_merge($brand, [
-            'title' => 'CIERRE DE CAJA',
+            'title' => $summary['title'] ?? 'CIERRE DE CAJA',
             'session_id' => $session->id,
             'station_name' => $summary['station_name'] ?? $session->station?->name,
             'cashier_name' => $summary['cashier_name'] ?? $session->user?->name,
@@ -408,6 +408,7 @@ class PrintJobService
             'difference_cash' => (float) ($summary['difference_cash'] ?? $session->difference_cash ?? 0),
             'notes' => $summary['notes'] ?? $session->notes,
             'sales' => $summary['sales'] ?? [],
+            'products' => $summary['products'] ?? [],
             'footnote' => 'Arqueo de turno · no fiscal',
         ]);
     }
