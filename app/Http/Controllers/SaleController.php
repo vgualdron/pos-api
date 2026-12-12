@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Sale;
+use App\Services\PrintJobService;
 use App\Services\SaleReturnService;
 use App\Services\SaleService;
 use App\Support\PlaceScope;
@@ -86,6 +87,7 @@ class SaleController extends Controller
                 'customer_id' => 'nullable|integer|exists:customers,id',
                 'station_id' => 'nullable|integer|exists:stations,id',
                 'document_type' => ['nullable', Rule::in(Sale::DOCUMENT_TYPES)],
+                'print_invoice' => 'nullable|boolean',
             ]);
             $sale = $this->service->create($request->user(), $data);
             $message = 'Venta registrada';
@@ -97,7 +99,31 @@ class SaleController extends Controller
                 }
             }
 
-            return response()->json(['message' => $message, 'data' => $sale], 201);
+            $printTicket = array_key_exists('print_invoice', $data)
+                ? (bool) $data['print_invoice']
+                : true;
+            $printJob = null;
+            $printWarning = null;
+            if (
+                $printTicket
+                && ($sale->document_type ?? null) !== Sale::DOCUMENT_NONE
+            ) {
+                $printResult = app(PrintJobService::class)->enqueueInvoiceForSale($sale);
+                $printJob = $printResult['job'] ?? null;
+                $printWarning = $printResult['warning'] ?? null;
+                if ($printWarning) {
+                    $message .= '. '.$printWarning;
+                } elseif ($printJob) {
+                    $message .= '. Ticket enviado a imprimir';
+                }
+            }
+
+            return response()->json([
+                'message' => $message,
+                'data' => $sale->fresh(['lines.product', 'lines.presentation', 'payments', 'customer', 'station', 'user', 'waiter']),
+                'print_job' => $printJob,
+                'print_warning' => $printWarning,
+            ], 201);
         } catch (Exception $e) {
             return response()->json(['error' => 'Error al vender', 'message' => $e->getMessage()], 400);
         }

@@ -75,16 +75,28 @@ class PrintJobService
      */
     public function enqueueInvoiceForSale(Sale $sale, ?DiningTable $table = null): array
     {
-        $sale->loadMissing(['lines.product', 'lines.presentation', 'payments', 'customer', 'waiter']);
+        $sale->loadMissing(['lines.product', 'lines.presentation', 'payments', 'customer', 'waiter', 'station']);
         if ($table) {
             $table->loadMissing('diningZone');
         }
 
         $printerIp = trim((string) ($table?->diningZone?->invoice_printer_ip ?? ''));
         if ($printerIp === '') {
+            $printerIp = trim((string) ($sale->station?->printer_ip ?? ''));
+        }
+        if ($printerIp === '') {
+            $zoneIp = DiningZone::query()
+                ->where('place_id', $sale->place_id)
+                ->whereNotNull('invoice_printer_ip')
+                ->where('invoice_printer_ip', '!=', '')
+                ->orderBy('sort_order')
+                ->value('invoice_printer_ip');
+            $printerIp = trim((string) ($zoneIp ?? ''));
+        }
+        if ($printerIp === '') {
             return [
                 'job' => null,
-                'warning' => 'Venta guardada, pero la zona no tiene IP de impresora de factura.',
+                'warning' => 'Venta guardada, pero no hay IP de impresora (caja ni zona de factura).',
             ];
         }
 
