@@ -117,6 +117,49 @@ class RegisterSessionController extends Controller
         }
     }
 
+    public function expenses(Request $request): JsonResponse
+    {
+        try {
+            $stationId = $this->optionalStationId($request);
+            $rows = $this->service->listExpenses($request->user(), $stationId);
+
+            return response()->json(['data' => $rows]);
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Error al listar gastos', 'message' => $e->getMessage()], 400);
+        }
+    }
+
+    public function storeExpense(Request $request): JsonResponse
+    {
+        try {
+            $data = $request->validate([
+                'amount' => 'required|numeric|min:0.01',
+                'concept' => 'required|string|max:255',
+                'station_id' => 'nullable|integer|exists:stations,id',
+            ]);
+            $expense = $this->service->addExpense($request->user(), $data);
+
+            return response()->json([
+                'message' => 'Gasto registrado',
+                'data' => $expense,
+            ]);
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Error al registrar gasto', 'message' => $e->getMessage()], 400);
+        }
+    }
+
+    public function destroyExpense(Request $request, $id): JsonResponse
+    {
+        try {
+            $stationId = $this->optionalStationId($request);
+            $this->service->deleteExpense($request->user(), (int) $id, $stationId);
+
+            return response()->json(['message' => 'Gasto eliminado']);
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Error al eliminar gasto', 'message' => $e->getMessage()], 400);
+        }
+    }
+
     public function printTicket(Request $request, $id): JsonResponse
     {
         try {

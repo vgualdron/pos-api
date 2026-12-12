@@ -72,6 +72,9 @@
             <div class="row"><span>Anuladas</span><span>{{ (int) $summary['cancelled_count'] }}</span></div>
         @endif
         <div class="row"><span>Total ventas</span><span class="money">{{ $money($summary['sales_total'] ?? 0) }}</span></div>
+        @if (($summary['expenses_total'] ?? 0) > 0)
+            <div class="row"><span>Gastos de caja</span><span class="money">-{{ $money($summary['expenses_total']) }}</span></div>
+        @endif
         <div class="row"><span>Efectivo esperado</span><span class="money">{{ $money($summary['expected_cash'] ?? 0) }}</span></div>
         @if ($session->status === 'closed')
             <div class="row"><span>Efectivo contado</span><span class="money">{{ $money($summary['closing_cash'] ?? 0) }}</span></div>
@@ -133,6 +136,32 @@
                         <td class="num">{{ $money($item['total'] ?? 0) }}</td>
                     </tr>
                 @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    @if (!empty($summary['expenses']))
+        <h2>Gastos de caja</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Concepto</th>
+                    <th>Hora</th>
+                    <th class="num">Valor</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($summary['expenses'] as $expense)
+                    <tr>
+                        <td>{{ $expense['concept'] ?? 'Gasto' }}</td>
+                        <td>{{ $when($expense['spent_at'] ?? null) }}</td>
+                        <td class="num">-{{ $money($expense['amount'] ?? 0) }}</td>
+                    </tr>
+                @endforeach
+                <tr>
+                    <td colspan="2"><strong>Total gastos</strong></td>
+                    <td class="num"><strong>-{{ $money($summary['expenses_total'] ?? 0) }}</strong></td>
+                </tr>
             </tbody>
         </table>
     @endif

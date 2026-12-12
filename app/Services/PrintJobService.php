@@ -403,6 +403,7 @@ class PrintJobService
             'refunds_total' => (float) ($summary['refunds_total'] ?? 0),
             'cancelled_count' => (int) ($summary['cancelled_count'] ?? 0),
             'tips_total' => (float) ($summary['tips_total'] ?? 0),
+            'expenses_total' => (float) ($summary['expenses_total'] ?? $session->expenses_total ?? 0),
             'expected_cash' => (float) ($summary['expected_cash'] ?? $session->expected_cash ?? 0),
             'closing_cash' => (float) ($summary['closing_cash'] ?? $session->closing_cash ?? 0),
             'difference_cash' => (float) ($summary['difference_cash'] ?? $session->difference_cash ?? 0),
@@ -410,6 +411,7 @@ class PrintJobService
             'sales' => $summary['sales'] ?? [],
             'products' => $summary['products'] ?? [],
             'categories' => $summary['categories'] ?? [],
+            'expenses' => $summary['expenses'] ?? [],
             'footnote' => 'Arqueo de turno · no fiscal',
         ]);
     }

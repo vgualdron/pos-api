@@ -25,6 +25,7 @@ class RegisterSession extends Model
         'transfer_sales_total',
         'sales_count',
         'tips_total',
+        'expenses_total',
         'difference_cash',
         'notes',
         'status',
@@ -40,6 +41,7 @@ class RegisterSession extends Model
         'card_sales_total' => 'float',
         'transfer_sales_total' => 'float',
         'tips_total' => 'float',
+        'expenses_total' => 'float',
         'difference_cash' => 'float',
         'sales_count' => 'integer',
     ];
@@ -62,5 +64,10 @@ class RegisterSession extends Model
     public function sales(): HasMany
     {
         return $this->hasMany(Sale::class);
+    }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(RegisterSessionExpense::class)->orderBy('spent_at')->orderBy('id');
     }
 }

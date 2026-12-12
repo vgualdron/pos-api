@@ -292,6 +292,9 @@ Route::group(['middleware' => ['auth:api'], 'prefix' => '/sales'], function () {
 Route::group(['middleware' => ['auth:api'], 'prefix' => '/register-sessions'], function () {
     Route::get('/current', [RegisterSessionController::class, 'current']);
     Route::get('/summary', [RegisterSessionController::class, 'summary']);
+    Route::get('/expenses', [RegisterSessionController::class, 'expenses']);
+    Route::post('/expenses', [RegisterSessionController::class, 'storeExpense']);
+    Route::delete('/expenses/{id}', [RegisterSessionController::class, 'destroyExpense']);
     Route::get('place/{place}', [RegisterSessionController::class, 'byPlace']);
     Route::post('/open', [RegisterSessionController::class, 'open']);
     Route::post('/close', [RegisterSessionController::class, 'close']);

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\RegisterSession;
+use App\Models\RegisterSessionExpense;
 use App\Models\Sale;
 use App\Models\User;
 use App\Support\PlaceScope;
@@ -204,6 +205,7 @@ class RegisterSessionService
                 'transfer_sales_total' => $summary['transfer_sales_total'],
                 'sales_count' => $summary['sales_count'],
                 'tips_total' => $summary['tips_total'],
+                'expenses_total' => $summary['expenses_total'],
                 'difference_cash' => $difference,
                 'notes' => isset($data['notes']) ? trim((string) $data['notes']) : null,
                 'status' => RegisterSession::STATUS_CLOSED,
@@ -288,8 +290,17 @@ class RegisterSessionService
 
         $tipsTotal = round((float) $sales->sum(fn (Sale $sale) => (float) ($sale->tip_amount ?? 0)), 2);
 
+        $expenseRows = RegisterSessionExpense::query()
+            ->with('user')
+            ->where('register_session_id', $session->id)
+            ->orderBy('spent_at')
+            ->orderBy('id')
+            ->get();
+        $expensesTotal = round((float) $expenseRows->sum('amount'), 2);
+
         $opening = (float) $session->opening_cash;
-        $expected = round($opening + $cash, 2);
+        // Efectivo en caja = base + ventas efectivo − gastos (salidas de efectivo).
+        $expected = round($opening + $cash - $expensesTotal, 2);
 
         $payload = [
             'session' => $session,
@@ -309,6 +320,7 @@ class RegisterSessionService
             'refunds_total' => round($refundsTotal, 2),
             'cancelled_count' => $cancelledCount,
             'tips_total' => $tipsTotal,
+            'expenses_total' => $expensesTotal,
             'expected_cash' => $expected,
         ];
 
@@ -433,8 +445,97 @@ class RegisterSessionService
                 ))
                 ->values()
                 ->all();
+
+            $payload['expenses'] = $expenseRows->map(fn (RegisterSessionExpense $expense) => [
+                'id' => $expense->id,
+                'amount' => round((float) $expense->amount, 2),
+                'concept' => $expense->concept,
+                'spent_at' => optional($expense->spent_at)->toIso8601String(),
+                'user_name' => $expense->user?->name,
+            ])->values()->all();
         }
 
         return $payload;
+    }
+
+    public function listExpenses(User $user, ?int $stationId = null)
+    {
+        $session = $this->current($user, $stationId);
+        if (! $session) {
+            throw new Exception('No hay una caja abierta.');
+        }
+
+        return RegisterSessionExpense::with('user')
+            ->where('register_session_id', $session->id)
+            ->orderByDesc('spent_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    public function addExpense(User $user, array $data): RegisterSessionExpense
+    {
+        $stationId = isset($data['station_id']) ? (int) $data['station_id'] : null;
+        $session = $this->current($user, $stationId);
+        if (! $session) {
+            throw new Exception('No hay una caja abierta.');
+        }
+        if ($session->status !== RegisterSession::STATUS_OPEN) {
+            throw new Exception('Solo se pueden registrar gastos en un turno abierto.');
+        }
+
+        $amount = (float) ($data['amount'] ?? 0);
+        if ($amount <= 0) {
+            throw new Exception('El valor del gasto debe ser mayor a cero.');
+        }
+
+        $concept = trim((string) ($data['concept'] ?? ''));
+        if ($concept === '') {
+            throw new Exception('Indique el concepto del gasto.');
+        }
+        if (mb_strlen($concept) > 255) {
+            throw new Exception('El concepto del gasto es demasiado largo.');
+        }
+
+        return DB::transaction(function () use ($user, $session, $amount, $concept) {
+            $expense = RegisterSessionExpense::create([
+                'register_session_id' => $session->id,
+                'place_id' => $session->place_id,
+                'station_id' => $session->station_id,
+                'user_id' => $user->id,
+                'amount' => round($amount, 2),
+                'concept' => $concept,
+                'spent_at' => Carbon::now(),
+            ]);
+
+            $session->update([
+                'expenses_total' => round((float) RegisterSessionExpense::query()
+                    ->where('register_session_id', $session->id)
+                    ->sum('amount'), 2),
+            ]);
+
+            return $expense->fresh('user');
+        });
+    }
+
+    public function deleteExpense(User $user, int $expenseId, ?int $stationId = null): void
+    {
+        $session = $this->current($user, $stationId);
+        if (! $session) {
+            throw new Exception('No hay una caja abierta.');
+        }
+
+        $expense = RegisterSessionExpense::query()->find($expenseId);
+        if (! $expense || (int) $expense->register_session_id !== (int) $session->id) {
+            throw new Exception('Gasto no encontrado en el turno actual.');
+        }
+
+        DB::transaction(function () use ($expense, $session) {
+            $expense->delete();
+            $session->update([
+                'expenses_total' => round((float) RegisterSessionExpense::query()
+                    ->where('register_session_id', $session->id)
+                    ->sum('amount'), 2),
+            ]);
+        });
     }
 }
