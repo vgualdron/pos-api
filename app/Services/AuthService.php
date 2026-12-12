@@ -53,6 +53,7 @@ class AuthService
                             'description' => $g->description,
                             'order' => $g->order,
                             'options' => $groupPermissions
+                                ->filter(fn ($perm) => filled($perm->route))
                                 ->sortBy('order')
                                 ->unique('subgroup')
                                 ->map(function ($perm) {

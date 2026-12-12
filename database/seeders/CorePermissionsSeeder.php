@@ -497,8 +497,8 @@ class CorePermissionsSeeder extends Seeder
             'suppliers.list', 'suppliers.create', 'suppliers.edit', 'suppliers.delete', 'suppliers.allPlaces',
             'customers.list', 'customers.create', 'customers.edit', 'customers.delete', 'customers.allPlaces',
 
-            'sales.list', 'sales.create', 'sales.overridePrice', 'sales.allPlaces',
-            'register-sessions.list', 'register-sessions.allPlaces',
+            'sales.list', 'sales.create', 'sales.overridePrice', 'sales.cancel', 'sales.return', 'sales.allPlaces',
+            'register-sessions.manage', 'register-sessions.list', 'register-sessions.allPlaces',
             'inventory.list', 'inventory.adjust', 'inventory.allPlaces',
         ];
         Permission::whereNotIn('name', array_merge($activeNames, $posNames))->delete();

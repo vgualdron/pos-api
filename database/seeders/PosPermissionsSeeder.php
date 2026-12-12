@@ -53,7 +53,7 @@ class PosPermissionsSeeder extends Seeder
             ['name' => 'waiters.edit', 'label' => 'Editar meseros', 'subgroup' => 'Meseros', 'route' => '/waiter-admin', 'icon' => 'badge', 'order' => 1],
             ['name' => 'waiters.delete', 'label' => 'Eliminar meseros', 'subgroup' => 'Meseros', 'route' => '/waiter-admin', 'icon' => 'badge', 'order' => 1],
             ['name' => 'waiters.allPlaces', 'label' => 'Meseros de todas las sedes', 'subgroup' => 'Meseros', 'route' => '/waiter-admin', 'icon' => 'badge', 'order' => 1],
-            ['name' => 'waiters.pair', 'label' => 'Emparejar dispositivos mesero', 'subgroup' => 'Meseros', 'route' => '/tables', 'icon' => 'qr_code_2', 'order' => 5],
+            ['name' => 'waiters.pair', 'label' => 'Emparejar dispositivos mesero', 'subgroup' => 'Meseros', 'route' => null, 'icon' => 'qr_code_2', 'order' => 5],
             ['name' => 'purchases.list', 'label' => 'Listar compras', 'subgroup' => 'Compras', 'route' => '/purchase', 'icon' => 'local_shipping', 'order' => 2],
             ['name' => 'purchases.create', 'label' => 'Registrar compras', 'subgroup' => 'Compras', 'route' => '/purchase', 'icon' => 'local_shipping', 'order' => 2],
             ['name' => 'purchases.allPlaces', 'label' => 'Compras de todas las sedes', 'subgroup' => 'Compras', 'route' => '/purchase', 'icon' => 'local_shipping', 'order' => 2],
@@ -69,8 +69,11 @@ class PosPermissionsSeeder extends Seeder
             ['name' => 'customers.allPlaces', 'label' => 'Clientes de todas las sedes', 'subgroup' => 'Clientes', 'route' => '/customer', 'icon' => 'groups', 'order' => 3],
             ['name' => 'sales.list', 'label' => 'Listar ventas', 'subgroup' => 'Ventas', 'route' => '/sale', 'icon' => 'receipt_long', 'order' => 4],
             ['name' => 'sales.create', 'label' => 'Cobrar en caja', 'subgroup' => 'Caja', 'route' => '/register', 'icon' => 'point_of_sale', 'order' => 6],
-            ['name' => 'sales.overridePrice', 'label' => 'Cambiar precio en venta', 'subgroup' => 'Caja', 'route' => '/register', 'icon' => 'point_of_sale', 'order' => 6],
+            ['name' => 'sales.overridePrice', 'label' => 'Cambiar precio en venta', 'subgroup' => 'Caja', 'route' => null, 'icon' => 'point_of_sale', 'order' => 6],
+            ['name' => 'sales.cancel', 'label' => 'Anular ventas', 'subgroup' => 'Ventas', 'route' => null, 'icon' => 'receipt_long', 'order' => 4],
+            ['name' => 'sales.return', 'label' => 'Devolver ventas', 'subgroup' => 'Ventas', 'route' => null, 'icon' => 'receipt_long', 'order' => 4],
             ['name' => 'sales.allPlaces', 'label' => 'Ventas de todas las sedes', 'subgroup' => 'Ventas', 'route' => '/sale', 'icon' => 'receipt_long', 'order' => 4],
+            ['name' => 'register-sessions.manage', 'label' => 'Abrir, cerrar y gastos de caja', 'subgroup' => 'Caja', 'route' => null, 'icon' => 'point_of_sale', 'order' => 6],
             ['name' => 'register-sessions.list', 'label' => 'Historial de cierres', 'subgroup' => 'Cierres de caja', 'route' => '/register-session', 'icon' => 'account_balance_wallet', 'order' => 6],
             ['name' => 'register-sessions.allPlaces', 'label' => 'Cierres de todas las sedes', 'subgroup' => 'Cierres de caja', 'route' => '/register-session', 'icon' => 'account_balance_wallet', 'order' => 6],
             ['name' => 'inventory.list', 'label' => 'Ver inventario', 'subgroup' => 'Inventario', 'route' => '/inventory', 'icon' => 'warehouse', 'order' => 7],
@@ -97,15 +100,42 @@ class PosPermissionsSeeder extends Seeder
             ['route' => '/tables']
         );
         $caja->syncPermissions([
+            // Atender mesas + turno de caja en piso
             'dining-tables.attend',
+            'register-sessions.manage',
+            'sales.list',
+            'sales.cancel',
+            'sales.return',
+            // Mesas y zonas
+            'dining-tables.list',
+            'dining-tables.create',
             'dining-tables.edit',
-            'products.list',
-            'products.view',
-            'product-categories.list',
+            'dining-tables.delete',
+            'dining-zones.list',
+            'dining-zones.create',
+            'dining-zones.edit',
+            'dining-zones.delete',
+            // Meseros
+            'waiters.list',
+            'waiters.create',
+            'waiters.edit',
+            'waiters.delete',
+            'waiters.pair',
+            // Clientes
             'customers.list',
             'customers.create',
-            'sales.create',
-            'sales.list',
+            'customers.edit',
+            'customers.delete',
+            // Cierres de caja
+            'register-sessions.list',
+            // Productos y categorías
+            'products.list',
+            'products.view',
+            'products.create',
+            'products.edit',
+            'product-categories.list',
+            'product-categories.create',
+            'product-categories.edit',
         ]);
 
         $cocina = \App\Models\Role::updateOrCreate(
@@ -115,5 +145,18 @@ class PosPermissionsSeeder extends Seeder
         $cocina->syncPermissions([
             'kitchen.attend',
         ]);
+
+        // Roles that already could sell keep operational capabilities after the split.
+        $legacyCreateRoles = \App\Models\Role::permission('sales.create')->get();
+        foreach ($legacyCreateRoles as $role) {
+            if ($role->name === 'CAJA') {
+                continue;
+            }
+            $role->givePermissionTo([
+                'register-sessions.manage',
+                'sales.cancel',
+                'sales.return',
+            ]);
+        }
     }
 }
