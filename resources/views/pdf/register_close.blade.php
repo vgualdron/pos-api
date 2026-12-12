@@ -79,7 +79,38 @@
         @endif
     </div>
 
-    @if (!empty($summary['products']))
+    @if (!empty($summary['categories']))
+        <h2>Ventas por categoría</h2>
+        @foreach ($summary['categories'] as $category)
+            <div class="row" style="margin-top: 10px;">
+                <span><strong>{{ strtoupper($category['category_name'] ?? 'Sin categoría') }}</strong></span>
+                <span class="money">{{ $money($category['total'] ?? 0) }}</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Producto</th>
+                        <th class="num">Cant.</th>
+                        <th class="num">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (($category['products'] ?? []) as $item)
+                        <tr>
+                            <td>
+                                {{ $item['product_name'] ?? 'Producto' }}
+                                @if (!empty($item['presentation_name']))
+                                    ({{ $item['presentation_name'] }})
+                                @endif
+                            </td>
+                            <td class="num">{{ $qty($item['qty'] ?? 0) }}</td>
+                            <td class="num">{{ $money($item['total'] ?? 0) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endforeach
+    @elseif (!empty($summary['products']))
         <h2>Productos vendidos</h2>
         <table>
             <thead>

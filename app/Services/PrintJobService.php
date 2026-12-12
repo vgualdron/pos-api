@@ -409,6 +409,7 @@ class PrintJobService
             'notes' => $summary['notes'] ?? $session->notes,
             'sales' => $summary['sales'] ?? [],
             'products' => $summary['products'] ?? [],
+            'categories' => $summary['categories'] ?? [],
             'footnote' => 'Arqueo de turno · no fiscal',
         ]);
     }

@@ -217,7 +217,7 @@ class RegisterSessionService
     {
         $session->loadMissing(['station', 'user']);
 
-        $sales = Sale::with(['payments', 'lines.product', 'lines.presentation'])
+        $sales = Sale::with(['payments', 'lines.product.category', 'lines.presentation'])
             ->where('register_session_id', $session->id)
             ->whereIn('status', [Sale::STATUS_COMPLETED, Sale::STATUS_PARTIALLY_RETURNED])
             ->orderBy('id')
@@ -341,7 +341,13 @@ class RegisterSessionService
                     $ratio = $qtyOrdered > 0 ? ($qtySold / $qtyOrdered) : 0;
                     $lineTotal = round((float) ($line->line_total ?? 0) * $ratio, 2);
 
+                    $category = $line->product?->category;
+                    $categoryId = (int) ($category?->id ?? $line->product?->product_category_id ?? 0);
+                    $categoryName = trim((string) ($category?->name ?? '')) ?: 'Sin categoría';
+                    $categorySort = (int) ($category?->sort_order ?? 9999);
+
                     $key = implode('|', [
+                        (string) $categoryId,
                         (string) ($line->product_id ?? 0),
                         (string) ($line->product_presentation_id ?? 0),
                         (string) ($line->half_mode ?? ''),
@@ -350,6 +356,9 @@ class RegisterSessionService
                     ]);
                     if (! isset($productsMap[$key])) {
                         $productsMap[$key] = [
+                            'category_id' => $categoryId,
+                            'category_name' => $categoryName,
+                            'category_sort' => $categorySort,
                             'product_name' => $name,
                             'presentation_name' => $presentation,
                             'qty' => 0.0,
@@ -364,6 +373,8 @@ class RegisterSessionService
                         'product_name' => $name,
                         'presentation_name' => $presentation,
                         'line_total' => $lineTotal,
+                        'category_id' => $categoryId,
+                        'category_name' => $categoryName,
                     ];
                 })->filter()->values()->all();
 
@@ -382,11 +393,45 @@ class RegisterSessionService
                 ->sortBy(fn ($row) => mb_strtolower((string) ($row['product_name'] ?? '')))
                 ->values()
                 ->map(fn ($row) => [
+                    'category_id' => (int) ($row['category_id'] ?? 0),
+                    'category_name' => $row['category_name'] ?? 'Sin categoría',
                     'product_name' => $row['product_name'],
                     'presentation_name' => $row['presentation_name'],
                     'qty' => round((float) $row['qty'], 4),
                     'total' => round((float) $row['total'], 2),
                 ])
+                ->all();
+
+            $payload['categories'] = collect($productsMap)
+                ->groupBy(fn ($row) => (string) ($row['category_id'] ?? 0).'|'.($row['category_name'] ?? 'Sin categoría'))
+                ->map(function ($rows) {
+                    $first = $rows->first();
+                    $products = $rows
+                        ->sortBy(fn ($row) => mb_strtolower((string) ($row['product_name'] ?? '')))
+                        ->values()
+                        ->map(fn ($row) => [
+                            'product_name' => $row['product_name'],
+                            'presentation_name' => $row['presentation_name'],
+                            'qty' => round((float) $row['qty'], 4),
+                            'total' => round((float) $row['total'], 2),
+                        ])
+                        ->all();
+
+                    return [
+                        'category_id' => (int) ($first['category_id'] ?? 0),
+                        'category_name' => $first['category_name'] ?? 'Sin categoría',
+                        'category_sort' => (int) ($first['category_sort'] ?? 9999),
+                        'total' => round((float) $rows->sum('total'), 2),
+                        'qty' => round((float) $rows->sum('qty'), 4),
+                        'products' => $products,
+                    ];
+                })
+                ->sortBy(fn ($row) => sprintf(
+                    '%05d-%s',
+                    (int) ($row['category_sort'] ?? 9999),
+                    mb_strtolower((string) ($row['category_name'] ?? ''))
+                ))
+                ->values()
                 ->all();
         }
 
