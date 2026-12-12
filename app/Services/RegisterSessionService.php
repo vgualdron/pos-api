@@ -64,7 +64,10 @@ class RegisterSessionService
             'company' => $session->place?->company,
         ])->setPaper('letter');
 
-        $fileName = 'cierre-caja-'.$session->id.'.pdf';
+        $day = ($session->closed_at ?: $session->opened_at ?: Carbon::now())
+            ->timezone('America/Bogota')
+            ->format('Y-m-d');
+        $fileName = 'cierre-caja-'.$day.'-turno-'.$session->id.'.pdf';
 
         return $pdf->download($fileName);
     }
